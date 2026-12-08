@@ -19,6 +19,8 @@
   import EditorSettingsSection from "./settings/EditorSettingsSection.svelte";
   import ReviewSettingsSection from "./settings/ReviewSettingsSection.svelte";
   import VaultSettingsSection from "./settings/VaultSettingsSection.svelte";
+  import GitSyncSettingsSection from "./settings/GitSyncSettingsSection.svelte";
+  import MobileReviewSettingsSection from "./settings/MobileReviewSettingsSection.svelte";
   import BrowserSettingsSection from "./settings/BrowserSettingsSection.svelte";
   import CaptureSettingsSection from "./settings/CaptureSettingsSection.svelte";
   import AiSettingsSection from "./settings/AiSettingsSection.svelte";
@@ -477,6 +479,8 @@
       <ReviewSettingsSection />
     {:else if app.settingsTab === "vault"}
       <VaultSettingsSection />
+      <GitSyncSettingsSection />
+      <MobileReviewSettingsSection />
     {:else if app.settingsTab === "capture"}
       <BrowserSettingsSection />
       <CaptureSettingsSection />

@@ -5,6 +5,8 @@
 // extension's saves.
 
 use std::collections::HashSet;
+use std::io::Read;
+use std::net::{IpAddr, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,6 +32,10 @@ pub const CLIPBOARD_OFFER: &str = "clipboard-offer";
 
 /// Largest file or clipboard text saved.
 const MAX_BYTES: u64 = 20 * 1024 * 1024;
+/// Largest HTML body fetched from a remote URL (5 MiB).
+const MAX_URL_BYTES: u64 = 5 * 1024 * 1024;
+const URL_TIMEOUT: Duration = Duration::from_secs(20);
+const MAX_URL_REDIRECTS: usize = 5;
 const POLL: Duration = Duration::from_secs(3);
 
 /// Which watchers run; flipped from settings without restarting threads.
@@ -339,6 +345,264 @@ pub fn set_shortcut<R: Runtime>(app: &AppHandle<R>, shortcut: Option<&str>) -> R
     Ok(())
 }
 
+/// Result of importing a remote web page into the vault.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportUrlResult {
+    pub page: serde_json::Value,
+    pub replaced: bool,
+    pub url: String,
+}
+
+/// True for loopback, private, link-local, unspecified, broadcast, multicast,
+/// and carrier-grade NAT addresses that must never be fetched via URL import.
+fn is_blocked_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let o = v4.octets();
+            let is_cgnat = o[0] == 100 && (o[1] & 0b1100_0000) == 64;
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.is_multicast()
+                || is_cgnat
+        }
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_blocked_ip(IpAddr::V4(v4));
+            }
+            let seg0 = v6.segments()[0];
+            let is_unique_local = (seg0 & 0xfe00) == 0xfc00;
+            let is_link_local = (seg0 & 0xffc0) == 0xfe80;
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || is_unique_local
+                || is_link_local
+        }
+    }
+}
+
+/// Enforce http(s) scheme and ensure the host resolves only to public IPs.
+fn validate_public_url(url: &reqwest::Url) -> Result<(), String> {
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err("only http:// and https:// URLs can be imported".into());
+    }
+    let host = url.host_str().ok_or("the URL has no host")?;
+    let lower = host.to_ascii_lowercase();
+    if lower == "localhost" || lower.ends_with(".localhost") {
+        return Err("refused to fetch a local or private network address".into());
+    }
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    if let Ok(ip) = bare.parse::<IpAddr>() {
+        if is_blocked_ip(ip) {
+            return Err("refused to fetch a local or private network address".into());
+        }
+        return Ok(());
+    }
+    let port = url.port_or_known_default().unwrap_or(80);
+    let addrs = (bare, port)
+        .to_socket_addrs()
+        .map_err(|e| format!("could not resolve {bare}: {e}"))?;
+    let mut any = false;
+    for addr in addrs {
+        any = true;
+        if is_blocked_ip(addr.ip()) {
+            return Err("refused to fetch a local or private network address".into());
+        }
+    }
+    if !any {
+        return Err(format!("could not resolve {bare}"));
+    }
+    Ok(())
+}
+
+fn escape_attr(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+/// Insert `<base href="...">` inside `<head>` if the document does not already
+/// define one, so relative references resolve against the fetched URL.
+fn inject_base_href(html: &str, base_url: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    if lower.contains("<base ") || lower.contains("<base\t") || lower.contains("<base\n") {
+        return html.to_string();
+    }
+    let tag = format!("<base href=\"{}\">", escape_attr(base_url));
+    if let Some(head_start) = lower.find("<head") {
+        if let Some(rel_end) = html[head_start..].find('>') {
+            let insert_at = head_start + rel_end + 1;
+            let mut out = String::with_capacity(html.len() + tag.len() + 1);
+            out.push_str(&html[..insert_at]);
+            out.push('\n');
+            out.push_str(&tag);
+            out.push_str(&html[insert_at..]);
+            return out;
+        }
+    }
+    html.to_string()
+}
+
+/// Fetch a public web page (with SSRF, redirect, content-type, and 5 MiB caps),
+/// optionally extract clean article HTML, and save or update it in the vault.
+pub fn import_url(
+    app: &tauri::AppHandle,
+    url: &str,
+    folder: Option<&str>,
+    clean: bool,
+    allow_cdn: bool,
+    replace_id: Option<&str>,
+) -> Result<ImportUrlResult, String> {
+    let parsed = reqwest::Url::parse(url.trim())
+        .map_err(|_| format!("“{}” is not a valid URL", url.trim()))?;
+    validate_public_url(&parsed)?;
+
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let client = reqwest::blocking::Client::builder()
+        .timeout(URL_TIMEOUT)
+        .connect_timeout(Duration::from_secs(10))
+        .user_agent(concat!("Herbarium/", env!("CARGO_PKG_VERSION")))
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= MAX_URL_REDIRECTS {
+                attempt.error("too many redirects")
+            } else if let Err(msg) = validate_public_url(attempt.url()) {
+                attempt.error(msg)
+            } else {
+                attempt.follow()
+            }
+        }))
+        .build()
+        .map_err(|e| format!("could not create HTTP client: {e}"))?;
+
+    let resp = client
+        .get(parsed)
+        .header(
+            reqwest::header::ACCEPT,
+            "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
+        )
+        .send()
+        .map_err(|e| format!("could not fetch URL: {e}"))?;
+
+    let status = resp.status();
+    if !status.is_success() {
+        return Err(format!("the server answered HTTP {status}"));
+    }
+
+    if let Some(ct) = resp.headers().get(reqwest::header::CONTENT_TYPE) {
+        let ct_str = ct.to_str().unwrap_or_default();
+        let mime = ct_str
+            .split(';')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        if !mime.is_empty() && mime != "text/html" && mime != "application/xhtml+xml" {
+            return Err(format!("expected an HTML page, got {mime}"));
+        }
+    }
+
+    let final_url = resp.url().to_string();
+    let mut buf = Vec::new();
+    resp.take(MAX_URL_BYTES + 1)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("could not read page body: {e}"))?;
+    if buf.len() as u64 > MAX_URL_BYTES {
+        return Err("the page is larger than 5 MiB".into());
+    }
+    let body = String::from_utf8_lossy(&buf).into_owned();
+    if !looks_like_html(&body) {
+        return Err("the response did not contain HTML".into());
+    }
+
+    let (html, title, canonical_or_final) = if clean {
+        let article = herbarium_core::readability::extract_article(&body, &final_url);
+        let cleaned_html = if looks_like_html(&article.html) {
+            article.html
+        } else {
+            inject_base_href(&body, &final_url)
+        };
+        let title = (!article.title.trim().is_empty()).then_some(article.title);
+        let source_url = article
+            .canonical_url
+            .map(|u| u.trim().to_string())
+            .filter(|u| {
+                let l = u.to_ascii_lowercase();
+                l.starts_with("http://") || l.starts_with("https://")
+            })
+            .unwrap_or_else(|| final_url.clone());
+        (cleaned_html, title, source_url)
+    } else {
+        let raw_html = inject_base_href(&body, &final_url);
+        let extracted = extract_title(&body);
+        let title = (!extracted.trim().is_empty()).then_some(extracted);
+        (raw_html, title, final_url.clone())
+    };
+
+    if let Some(id) = replace_id.map(str::trim).filter(|s| !s.is_empty()) {
+        let page = {
+            let state = app.state::<AppState>();
+            let host = state.host.lock().map_err(|e| e.to_string())?;
+            host.call(Caller::Ui, "pages.set_html", json!({ "id": id, "html": html }))?
+        };
+        let _ = app.emit(VAULT_CHANGED, ());
+        return Ok(ImportUrlResult {
+            page,
+            replaced: true,
+            url: final_url,
+        });
+    }
+
+    let mut args = json!({
+        "html": html,
+        "allowCdn": allow_cdn,
+        "source": {
+            "url": canonical_or_final,
+            "tool": "Web Clipper",
+        }
+    });
+    if let Some(f) = folder.map(str::trim).filter(|f| !f.is_empty()) {
+        args["folder"] = json!(f);
+    }
+    if let Some(t) = title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        args["title"] = json!(t);
+    }
+    let page = {
+        let state = app.state::<AppState>();
+        let host = state.host.lock().map_err(|e| e.to_string())?;
+        host.call(Caller::Ui, "pages.create", args)?
+    };
+    let _ = app.emit(VAULT_CHANGED, ());
+    Ok(ImportUrlResult {
+        page,
+        replaced: false,
+        url: final_url,
+    })
+}
+
+/// Find existing vault pages that appear to duplicate `url` or `title`.
+pub fn check_url_duplicates(
+    app: &tauri::AppHandle,
+    url: Option<&str>,
+    title: Option<&str>,
+) -> Result<Vec<herbarium_core::readability::DuplicateCandidate>, String> {
+    let raw = {
+        let state = app.state::<AppState>();
+        let host = state.host.lock().map_err(|e| e.to_string())?;
+        host.call(Caller::Ui, "pages.list", json!({}))?
+    };
+    let pages: Vec<herbarium_core::models::PageMeta> =
+        serde_json::from_value(raw).map_err(|e| format!("could not read page list: {e}"))?;
+    Ok(herbarium_core::readability::find_duplicate_candidates(
+        &pages, url, title,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -381,5 +645,45 @@ mod tests {
             "offered once"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ssrf_guard_blocks_private_and_local_addresses() {
+        for bad in [
+            "127.0.0.1",
+            "10.0.0.1",
+            "172.16.5.1",
+            "192.168.1.10",
+            "169.254.169.254",
+            "0.0.0.0",
+            "100.64.0.1",
+            "::1",
+            "::",
+            "fc00::1",
+            "fd12::1",
+            "fe80::1",
+            "::ffff:127.0.0.1",
+        ] {
+            let ip: IpAddr = bad.parse().unwrap();
+            assert!(is_blocked_ip(ip), "{bad} should be blocked");
+        }
+        for ok in ["1.1.1.1", "8.8.8.8", "93.184.216.34", "2606:2800:220:1::1"] {
+            let ip: IpAddr = ok.parse().unwrap();
+            assert!(!is_blocked_ip(ip), "{ok} should be allowed");
+        }
+        assert!(validate_public_url(&reqwest::Url::parse("file:///etc/passwd").unwrap()).is_err());
+        assert!(validate_public_url(&reqwest::Url::parse("http://localhost:8080/").unwrap()).is_err());
+        assert!(validate_public_url(&reqwest::Url::parse("http://127.0.0.1/").unwrap()).is_err());
+        assert!(validate_public_url(&reqwest::Url::parse("http://[::1]/").unwrap()).is_err());
+        assert!(validate_public_url(&reqwest::Url::parse("https://93.184.216.34/a").unwrap()).is_ok());
+    }
+
+    #[test]
+    fn base_href_is_injected_once() {
+        let raw = "<!doctype html><html><head><title>T</title></head><body><img src=\"a.png\"></body></html>";
+        let out = inject_base_href(raw, "https://example.com/posts/1");
+        assert!(out.contains(r#"<base href="https://example.com/posts/1">"#));
+        let again = inject_base_href(&out, "https://other.example/");
+        assert_eq!(again, out);
     }
 }

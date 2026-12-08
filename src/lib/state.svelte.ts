@@ -28,7 +28,7 @@ import type {
   TagCount,
 } from "./types";
 
-export type View = "today" | "list" | "review" | "settings" | "trash" | "graph" | "path";
+export type View = "today" | "list" | "review" | "settings" | "trash" | "graph" | "path" | "highlights";
 export type Layout = "grid" | "list";
 /** `relevance` keeps the backend's full-text ranking while searching and falls back to recent otherwise. */
 export type SettingsTab = "general" | "review" | "vault" | "capture" | "ai" | "about";
@@ -88,6 +88,10 @@ interface AppState {
   tagFilter: string | null;
   importOpen: boolean;
   readId: string | null;
+  /** Open reader tabs (capped at 12). */
+  openTabs: string[];
+  /** Secondary page shown side-by-side in split view; null when single-pane. */
+  splitId: string | null;
   /** Keys the open page saved for itself (`storage.get`); 0 when none or no page is open. */
   readStorageKeys: number;
   /** The reader was opened by a review session (auto-advance on completion). */
@@ -219,6 +223,8 @@ export const app: AppState = $state({
   tagFilter: null,
   importOpen: false,
   readId: null,
+  openTabs: [],
+  splitId: null,
   readStorageKeys: 0,
   reviewSession: false,
   createRequest: null,
@@ -646,9 +652,14 @@ function applyPendingEvents() {
   }
   if (events.some((e) => affectsReviewQueue(before.get(e.meta.id), e))) scheduleStats();
   if (events.some((e) => introducesFolder(app.folders, e))) scheduleFolders();
+  const deletedIds: string[] = [];
   for (const event of events) {
-    if (event.kind === "page.deleted") dropPreview(event.meta.id);
+    if (event.kind === "page.deleted") {
+      dropPreview(event.meta.id);
+      deletedIds.push(event.meta.id);
+    }
   }
+  if (deletedIds.length > 0) pruneDeletedTabs(deletedIds);
   for (const listener of vaultListeners) listener(events);
 }
 
@@ -764,6 +775,8 @@ export function resetWorkspace() {
   app.folderFilter = null;
   app.tagFilter = null;
   app.readId = null;
+  app.openTabs = [];
+  app.splitId = null;
   app.reviewSession = false;
   app.historyOpen = false;
   app.proposals = [];
@@ -918,19 +931,101 @@ async function go(
   }
 }
 
+const MAX_OPEN_TABS = 12;
+
+function addOpenTab(id: string) {
+  if (app.openTabs.includes(id)) return;
+  const next = [...app.openTabs, id];
+  if (next.length > MAX_OPEN_TABS) {
+    const dropIdx = next.findIndex((t) => t !== id && t !== app.readId && t !== app.splitId);
+    if (dropIdx >= 0) next.splice(dropIdx, 1);
+    else next.shift();
+  }
+  app.openTabs = next;
+}
+
+function pruneDeletedTabs(deleted: string[]) {
+  if (deleted.length === 0) return;
+  const gone = new Set(deleted);
+  if (app.splitId && gone.has(app.splitId)) app.splitId = null;
+  if (app.openTabs.some((id) => gone.has(id))) {
+    app.openTabs = app.openTabs.filter((id) => !gone.has(id));
+  }
+}
+
 /** Open a page in the reader. */
-export function openPage(id: string): Promise<boolean> {
+export function openPage(id: string, opts?: { newTab?: boolean }): Promise<boolean> {
   return go(() => {
     app.reviewSession = false;
     app.proposalOpen = false;
+    if (id === app.splitId) app.splitId = null;
+    if (opts?.newTab || app.openTabs.length === 0 || !app.openTabs.includes(id)) {
+      addOpenTab(id);
+    }
     app.readId = id;
   });
 }
 
+/** Close an open reader tab; switches to a neighboring tab when closing the active one. */
+export async function closeTab(id: string): Promise<boolean> {
+  const apply = () => {
+    if (id === app.splitId) app.splitId = null;
+    const idx = app.openTabs.indexOf(id);
+    const nextTabs = app.openTabs.filter((tabId) => tabId !== id);
+    app.openTabs = nextTabs;
+    if (app.readId === id) {
+      const neighbor =
+        nextTabs.length > 0
+          ? nextTabs[Math.min(idx >= 0 ? idx : nextTabs.length - 1, nextTabs.length - 1)]
+          : null;
+      app.readId = neighbor;
+      app.reviewSession = false;
+      app.proposalOpen = false;
+      if (neighbor && neighbor === app.splitId) app.splitId = null;
+    }
+  };
+  if (app.readId === id) return go(apply);
+  apply();
+  return true;
+}
+
+/** Open a page side-by-side in the secondary split pane. */
+export async function openSplit(id: string): Promise<boolean> {
+  if (app.reviewSession || !id) return false;
+  if (!app.readId) return openPage(id);
+  if (id === app.readId) return false;
+  app.splitId = id;
+  return true;
+}
+
+/** Close the secondary split pane. */
+export function closeSplit(): void {
+  app.splitId = null;
+}
+
+/** Swap the primary and secondary split panes. */
+export function swapSplit(): void {
+  if (!app.readId || !app.splitId) return;
+  const prevRead = app.readId;
+  const prevSplit = app.splitId;
+  app.readId = prevSplit;
+  app.splitId = prevRead;
+  addOpenTab(prevSplit);
+}
+
+/** Cycle to the next (+1) or previous (-1) open reader tab. */
+export function cycleTab(delta: 1 | -1): void {
+  if (!app.readId || app.openTabs.length <= 1) return;
+  const idx = app.openTabs.indexOf(app.readId);
+  const nextIdx = idx < 0 ? 0 : (idx + delta + app.openTabs.length) % app.openTabs.length;
+  const nextId = app.openTabs[nextIdx];
+  if (nextId && nextId !== app.readId) void openPage(nextId);
+}
+
 /** Show a top-level view (leaves the reader). */
 /** Open Settings on one tab. */
-/** Where the AI panel opens: its list of actions, or straight on organizing. */
-export type AiStart = "home" | "organize";
+/** Where the AI panel opens: its list of actions, organizing, or asking the vault. */
+export type AiStart = "home" | "organize" | "ask";
 
 /** Open the one AI panel; what it offers follows the page or view shown. */
 export function openAi(start: AiStart = "home") {
@@ -948,6 +1043,7 @@ export function goView(view: View): Promise<boolean> {
   return go(() => {
     app.reviewSession = false;
     app.readId = null;
+    app.splitId = null;
     app.view = view;
   });
 }
@@ -960,6 +1056,7 @@ export function goAll(): Promise<boolean> {
       hadSearch = app.search !== "";
       app.reviewSession = false;
       app.readId = null;
+      app.splitId = null;
       app.view = "list";
       clearFilters();
       app.search = "";
@@ -997,6 +1094,7 @@ export function openPathView(pathId: string): Promise<boolean> {
   return go(() => {
     app.reviewSession = false;
     app.readId = null;
+    app.splitId = null;
     app.pathView = pathId;
     app.view = "path";
   });
@@ -1083,6 +1181,7 @@ export function runSearch(query: string): Promise<boolean> {
     () => {
       app.reviewSession = false;
       app.readId = null;
+      app.splitId = null;
       app.view = "list";
       clearFilters();
       app.search = query;
@@ -1116,6 +1215,7 @@ export function showFolder(path: string): Promise<boolean> {
   return go(() => {
     app.reviewSession = false;
     app.readId = null;
+    app.splitId = null;
     app.view = "list";
     app.tagFilter = null;
     app.folderFilter = path;
@@ -1127,6 +1227,7 @@ export function showTag(tag: string): Promise<boolean> {
   return go(() => {
     app.reviewSession = false;
     app.readId = null;
+    app.splitId = null;
     app.view = "list";
     app.folderFilter = null;
     app.tagFilter = tag;
@@ -1285,6 +1386,7 @@ export async function startReviewSession(): Promise<boolean> {
   const ok = await go(() => {
     resetSession();
     session.total = Math.max(dueTotal, queue.length);
+    app.splitId = null;
     app.reviewSession = true;
     app.readId = first.id;
   });
@@ -1315,10 +1417,12 @@ export async function nextReviewPage(skipId?: string): Promise<boolean> {
         session.skipped++;
       }
       if (next) {
+        app.splitId = null;
         app.reviewSession = true;
         app.readId = next.id;
         return;
       }
+      app.splitId = null;
       app.reviewSession = false;
       app.readId = null;
       app.view = "review";
@@ -1432,6 +1536,7 @@ export async function deletePages(ids: string[]): Promise<string[]> {
       toast(t("toast.trashFailed", { detail: errorMessage(e) }), "error");
       return;
     }
+    pruneDeletedTabs(trashed);
     if (app.readId && trashed.includes(app.readId)) {
       app.readId = null;
       app.reviewSession = false;

@@ -50,7 +50,14 @@ export type IconName =
   | "tree-structure"
   | "download-simple"
   | "dots-three"
-  | "collapse-all";
+  | "collapse-all"
+  | "columns"
+  | "eye-slash"
+  | "printer"
+  | "globe"
+  | "device-mobile"
+  | "git-branch"
+  | "highlighter";
 
 export const icons: Record<IconName, string> = {
   "leaf":
@@ -150,4 +157,18 @@ export const icons: Record<IconName, string> = {
   // Two chevrons pointing inward, drawn to match the Bold weight.
   "collapse-all":
     '<path d="M200.49,40.49l-64,64a12,12,0,0,1-17,0l-64-64a12,12,0,0,1,17-17L128,79l55.51-55.52a12,12,0,0,1,17,17Zm0,175-64-64a12,12,0,0,0-17,0l-64,64a12,12,0,0,0,17,17L128,177l55.51,55.52a12,12,0,0,0,17-17Z"/>',
+  "columns":
+    '<path d="M96,36H48A20,20,0,0,0,28,56V200a20,20,0,0,0,20,20H96a20,20,0,0,0,20-20V56A20,20,0,0,0,96,36ZM92,196H52V60H92ZM208,36H160a20,20,0,0,0-20,20V200a20,20,0,0,0,20,20h48a20,20,0,0,0,20-20V56A20,20,0,0,0,208,36Zm-4,160H164V60h40Z"/>',
+  "eye-slash":
+    '<path d="M48,40L208,216M152,152A34,34,0,0,1,104,104M106,63C113,61,120,60,128,60c64,0,96,44,108,68-6,12-16,26-30,37M165,188c-11,5-23,8-37,8-64,0-96-44-108-68,7-14,19-30,38-42" fill="none" stroke="currentColor" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>',
+  "printer":
+    '<path d="M216,68H204V40a12,12,0,0,0-12-12H64A12,12,0,0,0,52,40V68H40A24,24,0,0,0,16,92v84a12,12,0,0,0,12,12H52v28a12,12,0,0,0,12,12H192a12,12,0,0,0,12-12V188h24a12,12,0,0,0,12-12V92A24,24,0,0,0,216,68ZM76,52H180V68H76ZM180,204H76V164H180Zm36-40H204V152a12,12,0,0,0-12-12H64a12,12,0,0,0-12,12v12H40V92H216Zm-40-48a12,12,0,1,1,12,12A12,12,0,0,1,176,116Z"/>',
+  "globe":
+    '<circle cx="128" cy="128" r="96" fill="none" stroke="currentColor" stroke-width="24"/><ellipse cx="128" cy="128" rx="44" ry="96" fill="none" stroke="currentColor" stroke-width="24"/><path d="M38,96H218M38,160H218" fill="none" stroke="currentColor" stroke-width="24"/>',
+  "device-mobile":
+    '<path d="M176,16H80A28,28,0,0,0,52,44V212a28,28,0,0,0,28,28h96a28,28,0,0,0,28-28V44A28,28,0,0,0,176,16Zm4,196a4,4,0,0,1-4,4H80a4,4,0,0,1-4-4V44a4,4,0,0,1,4-4h96a4,4,0,0,1,4,4ZM114,188a14,14,0,1,1,14,14A14,14,0,0,1,114,188Z"/>',
+  "git-branch":
+    '<circle cx="68" cy="68" r="24" fill="none" stroke="currentColor" stroke-width="24"/><circle cx="188" cy="68" r="24" fill="none" stroke="currentColor" stroke-width="24"/><circle cx="68" cy="188" r="24" fill="none" stroke="currentColor" stroke-width="24"/><path d="M68,92V164M188,92v12a28,28,0,0,1-28,28H96a28,28,0,0,0-28,28" fill="none" stroke="currentColor" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>',
+  "highlighter":
+    '<path d="M88,128l40,40M80,216H216M40,216V176L172,44l40,40L80,216Z" fill="none" stroke="currentColor" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>',
 };

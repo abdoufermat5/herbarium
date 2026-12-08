@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- Offline React / JSX / TSX artifact import: Claude and ChatGPT React artifacts (`application/vnd.ant.react`, `jsx`, `tsx`) are now transpiled ahead of time into self-contained offline HTML with an embedded lightweight React-compatible runtime, `lucide-react` icon fallback, utility styles and an error boundary — running cleanly under strict offline CSP with no `eval`.
+- Active Recall (Cloze) on any highlight: mark any highlighted passage as Cloze from the floating selection bar or the details panel (`recall: true` in the sidecar, leaving the original `.html` untouched). In Quiz mode and FSRS review sessions, Cloze highlights mask automatically and reveal on click without reloading the page.
+- Ask Vault (`Ctrl/⌘ J` → *Ask Vault*): multi-turn streaming chat grounded in your saved pages (optional folder filter) with clickable inline citations (`herbarium-app://open/<id>`) and a one-click **Synthesize into new page** action to turn answers and sources into a new interactive explainer.
+- Multi-tab reader and Split View: keep up to 12 pages open in a compact tab strip (`Ctrl+W`, `Ctrl+Tab`, middle-click close, `Ctrl/⌘+Click` from the sidebar) and compare two pages side by side with swap and close controls.
+- Review on phone over local Wi-Fi (*Settings → Vault*): start a temporary token-authenticated LAN server with an embedded SVG QR code to review due pages on your phone; FSRS grades sync live back to the desktop vault.
+- Highlights hub: dedicated *Highlights* view across the entire vault with text, colour and Cloze filters, inline Cloze toggling, and one-click export to Markdown (`.md`) and Anki (`.tsv` with Cloze `{{c1::…}}` syntax).
+- Web URL clipper & duplicate detector (*Import → Web URL*): fetch articles with SSRF protection and Readability cleanup into readable offline pages, detect duplicate URLs/titles before saving, and update an existing page in place while keeping its highlights and review history.
+- Built-in one-click Git Sync (*Settings → Vault*): initialize a vault repository with a tailored `.gitignore`, configure a remote, inspect branch/dirty status and commit + pull-rebase + push in one click.
+- Reader comfort & printable exports: adaptive dark theme for bright pages (preserving images/canvas/SVG), adjustable reading width (*Full*, *Comfortable*, *Narrow*), dockable lateral table of contents with active heading tracking, reading progress bar, automatic scroll position restore, and printable HTML/PDF export for both individual pages (`Ctrl/⌘ P`) and multi-chapter Reading Path booklets.
+
 ## [0.7.1] - 2026-12-08
 
 ### Added

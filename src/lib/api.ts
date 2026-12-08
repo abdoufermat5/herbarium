@@ -53,6 +53,13 @@ import type {
   UpdateChannel,
   UpdateInfo,
   VendorReport,
+  VaultHighlight,
+  ChatTurn,
+  AskVaultResult,
+  UrlDuplicate,
+  ImportUrlResult,
+  GitSyncStatus,
+  MobileReviewStatus,
 } from "./types";
 
 /** Run an operation registered by a backend extension (`area.verb`). */
@@ -274,7 +281,7 @@ export const api = {
 
   addHighlight(
     page: string,
-    h: { quote: string; prefix: string; suffix: string; color: HighlightColor; note?: string },
+    h: { quote: string; prefix: string; suffix: string; color: HighlightColor; note?: string; recall?: boolean },
   ): Promise<{ page: PageMeta; highlights: Highlight[]; highlight: Highlight }> {
     return op("highlights.add", { page, ...h });
   },
@@ -282,13 +289,17 @@ export const api = {
   updateHighlight(
     page: string,
     id: string,
-    patch: { color?: HighlightColor; note?: string },
+    patch: { color?: HighlightColor; note?: string; recall?: boolean },
   ): Promise<{ page: PageMeta; highlights: Highlight[] }> {
     return op("highlights.update", { page, id, ...patch });
   },
 
   removeHighlight(page: string, id: string): Promise<{ page: PageMeta; highlights: Highlight[] }> {
     return op("highlights.remove", { page, id });
+  },
+
+  allHighlights(): Promise<VaultHighlight[]> {
+    return op<VaultHighlight[]>("highlights.all");
   },
 
   pageHealth(id: string): Promise<{ id: string; issues: HealthIssue[] }> {
@@ -488,6 +499,36 @@ export const api = {
     return invoke("export_site", { folder, title, destDir });
   },
 
+  writeExportFile(dest: string, content: string): Promise<void> {
+    return invoke("write_export_file", { dest, content });
+  },
+
+  exportPrintablePage(pageId: string, dest: string, showRecall = true): Promise<void> {
+    return invoke("export_printable_page", { pageId, dest, showRecall });
+  },
+
+  exportPrintablePath(pathId: string, dest: string, showRecall = true): Promise<void> {
+    return invoke("export_printable_path", { pathId, dest, showRecall });
+  },
+
+  importUrl(
+    url: string,
+    folder: string | null,
+    opts?: { clean?: boolean; allowCdn?: boolean; replaceId?: string | null },
+  ): Promise<ImportUrlResult> {
+    return invoke("import_url", {
+      url,
+      folder,
+      clean: opts?.clean ?? true,
+      allowCdn: opts?.allowCdn ?? false,
+      replaceId: opts?.replaceId ?? null,
+    });
+  },
+
+  checkUrlDuplicates(url?: string | null, title?: string | null): Promise<UrlDuplicate[]> {
+    return invoke("check_url_duplicates", { url: url ?? null, title: title ?? null });
+  },
+
   /** List the HTML artifacts in a Claude or ChatGPT export (.zip or conversations.json). */
   scanAiExport(path: string): Promise<AiExportListing> {
     return invoke("scan_ai_export", { path });
@@ -569,6 +610,52 @@ export const api = {
   /** Stop the remix of page `id`; other remixes keep running. */
   cancelRemix(id: string): Promise<void> {
     return invoke("cancel_remix", { id });
+  },
+
+  askVault(chatId: string, messages: ChatTurn[], folder?: string | null): Promise<AskVaultResult> {
+    return invoke("ask_vault", { chatId, messages, folder: folder ?? null });
+  },
+
+  cancelAskVault(chatId: string): Promise<void> {
+    return invoke("cancel_ask_vault", { chatId });
+  },
+
+  synthesizeVaultPage(
+    title: string,
+    question: string,
+    answer: string,
+    sourceIds: string[],
+    folder?: string | null,
+  ): Promise<PageMeta> {
+    return invoke("synthesize_vault_page", { title, question, answer, sourceIds, folder: folder ?? null });
+  },
+
+  gitSyncStatus(): Promise<GitSyncStatus> {
+    return invoke("git_sync_status");
+  },
+
+  gitSyncInit(remoteUrl?: string | null): Promise<GitSyncStatus> {
+    return invoke("git_sync_init", { remoteUrl: remoteUrl ?? null });
+  },
+
+  gitSyncRemote(remoteUrl: string): Promise<GitSyncStatus> {
+    return invoke("git_sync_remote", { remoteUrl });
+  },
+
+  gitSyncNow(message?: string | null): Promise<GitSyncStatus> {
+    return invoke("git_sync_now", { message: message ?? null });
+  },
+
+  mobileReviewStatus(): Promise<MobileReviewStatus> {
+    return invoke("mobile_review_status");
+  },
+
+  mobileReviewStart(): Promise<MobileReviewStatus> {
+    return invoke("mobile_review_start");
+  },
+
+  mobileReviewStop(): Promise<MobileReviewStatus> {
+    return invoke("mobile_review_stop");
   },
 
   /** The GitHub account used to publish and the site's repository. */

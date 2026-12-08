@@ -34,8 +34,20 @@ pub struct Highlight {
     pub color: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub recall: bool,
     /// When it was made, unix ms.
     pub at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultHighlight {
+    pub page_id: String,
+    pub page_title: String,
+    pub folder: Option<String>,
+    pub tags: Vec<String>,
+    pub highlight: Highlight,
 }
 
 /// The highlights stored on `meta`, oldest first.
@@ -81,6 +93,9 @@ fn clean_note(note: &str) -> OpResult<String> {
 }
 
 #[derive(Deserialize)]
+struct NoArgs {}
+
+#[derive(Deserialize)]
 struct PageArgs {
     page: String,
 }
@@ -96,6 +111,8 @@ struct AddArgs {
     color: Option<String>,
     #[serde(default)]
     note: String,
+    #[serde(default)]
+    recall: bool,
 }
 
 #[derive(Deserialize)]
@@ -104,6 +121,7 @@ struct UpdateArgs {
     id: String,
     color: Option<String>,
     note: Option<String>,
+    recall: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -129,8 +147,31 @@ impl Extension for Highlights {
         let page_prop = json!({ "type": "string", "description": "Page id." });
 
         r.add(Operation::new(
+            "highlights.all",
+            "Every highlight across the vault, newest first.",
+            object(json!({}), &[]),
+            |ctx: &mut Ctx, _: NoArgs| {
+                let pages = ctx.store.with_highlights()?;
+                let mut out: Vec<VaultHighlight> = Vec::new();
+                for page in pages {
+                    for highlight in of(&page) {
+                        out.push(VaultHighlight {
+                            page_id: page.id.clone(),
+                            page_title: page.title.clone(),
+                            folder: page.folder.clone(),
+                            tags: page.tags.clone(),
+                            highlight,
+                        });
+                    }
+                }
+                out.sort_by(|a, b| b.highlight.at.cmp(&a.highlight.at));
+                Ok(out)
+            },
+        ))?;
+
+        r.add(Operation::new(
             "highlights.list",
-            "The passages the user highlighted in a page, oldest first: `{ id, quote, prefix, suffix, color, note, at }`. Notes are the user's thoughts on the passage.",
+            "The passages the user highlighted in a page, oldest first: `{ id, quote, prefix, suffix, color, note, recall, at }`. Notes are the user's thoughts on the passage.",
             object(json!({ "page": page_prop.clone() }), &["page"]),
             |ctx: &mut Ctx, a: PageArgs| Ok(of(&ctx.page(&a.page)?)),
         ))?;
@@ -138,7 +179,7 @@ impl Extension for Highlights {
         r.add(
             Operation::new(
                 "highlights.add",
-                "Highlight a passage of a page, optionally with a note.",
+                "Highlight a passage of a page, optionally with a note or cloze recall flag.",
                 object(
                     json!({
                         "page": page_prop.clone(),
@@ -146,7 +187,8 @@ impl Extension for Highlights {
                         "prefix": { "type": "string" },
                         "suffix": { "type": "string" },
                         "color": { "type": "string", "enum": COLORS },
-                        "note": { "type": "string" }
+                        "note": { "type": "string" },
+                        "recall": { "type": "boolean" }
                     }),
                     &["page", "quote"],
                 ),
@@ -170,6 +212,7 @@ impl Extension for Highlights {
                         suffix: clip(&a.suffix, MAX_CONTEXT),
                         color: clean_color(a.color)?,
                         note: clean_note(&a.note)?,
+                        recall: a.recall,
                         at: now_ms(),
                     };
                     list.push(highlight.clone());
@@ -185,13 +228,14 @@ impl Extension for Highlights {
         r.add(
             Operation::new(
                 "highlights.update",
-                "Change a highlight's colour or note.",
+                "Change a highlight's colour, note, or cloze recall flag.",
                 object(
                     json!({
                         "page": page_prop.clone(),
                         "id": id_prop(),
                         "color": { "type": "string", "enum": COLORS },
-                        "note": { "type": "string" }
+                        "note": { "type": "string" },
+                        "recall": { "type": "boolean" }
                     }),
                     &["page", "id"],
                 ),
@@ -207,6 +251,9 @@ impl Extension for Highlights {
                     }
                     if let Some(note) = a.note {
                         h.note = clean_note(&note)?;
+                    }
+                    if let Some(recall) = a.recall {
+                        h.recall = recall;
                     }
                     save(ctx, meta, list)
                 },

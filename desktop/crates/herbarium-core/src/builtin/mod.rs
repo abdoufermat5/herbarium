@@ -11,6 +11,7 @@ mod network;
 mod pages;
 pub use health::{SCRIPT_HOSTS, STYLE_HOSTS};
 pub(crate) use highlights::of as highlights_of;
+pub use highlights::{Highlight, VaultHighlight};
 pub use pages::import_key;
 mod paths;
 mod previews;

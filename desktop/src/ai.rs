@@ -8,7 +8,7 @@
 use std::io::{BufRead, BufReader, Read};
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -116,6 +116,13 @@ pub const PROVIDERS: &[Provider] = &[
 pub struct Model {
     pub id: String,
     pub name: String,
+}
+
+/// One message in a multi-turn conversation sent to an AI chat endpoint.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatMessage {
+    pub role: String,
+    pub content: String,
 }
 
 /// Anthropic's API address; `HERBARIUM_ANTHROPIC_API` points tests elsewhere.
@@ -582,6 +589,115 @@ pub fn ask_chat(
     read_chat_stream(resp, progress)
 }
 
+/// Read an OpenAI-compatible event stream, invoking `on_delta(piece, total_chars)`
+/// for every non-empty text delta. Returning `false` cancels the stream.
+pub fn read_chat_stream_deltas<F: FnMut(&str, usize) -> bool>(
+    reader: impl Read,
+    mut on_delta: F,
+) -> Result<String, String> {
+    let mut text = String::new();
+    let mut finish: Option<String> = None;
+    let mut chars = 0usize;
+    let mut done = false;
+    for line in BufReader::new(reader).lines() {
+        let line = line.map_err(|e| format!("the connection broke: {e}"))?;
+        let Some(data) = line.strip_prefix("data:").map(str::trim) else {
+            continue;
+        };
+        if data.is_empty() {
+            continue;
+        }
+        if data == "[DONE]" {
+            done = true;
+            break;
+        }
+        let event: Value = serde_json::from_str(data).map_err(|e| format!("bad event: {e}"))?;
+        if !event["error"].is_null() {
+            return Err(error_message(500, data));
+        }
+        let choice = &event["choices"][0];
+        if let Some(piece) = choice["delta"]["content"].as_str() {
+            if !piece.is_empty() {
+                text.push_str(piece);
+                chars += piece.chars().count();
+                if !on_delta(piece, chars) {
+                    return Err("cancelled".into());
+                }
+            }
+        }
+        if let Some(reason) = choice["finish_reason"].as_str() {
+            finish = Some(reason.to_string());
+        }
+    }
+    match finish.as_deref() {
+        Some("length") => Err("the answer was too long for the model to finish".into()),
+        Some("content_filter") => Err("the model declined to answer".into()),
+        Some(_) => Ok(text),
+        None if done && !text.is_empty() => Ok(text),
+        None => Err("the answer was cut off".into()),
+    }
+}
+
+/// Ask an OpenAI-compatible chat API with a multi-turn message history,
+/// streaming every non-empty text delta to `on_delta`.
+pub fn ask_chat_messages<F: FnMut(&str, usize) -> bool>(
+    base_url: &str,
+    key: &str,
+    model: &str,
+    system: &str,
+    messages: &[ChatMessage],
+    max_tokens: Option<u32>,
+    on_delta: F,
+) -> Result<String, String> {
+    if model.trim().is_empty() {
+        return Err("enter a model name in Settings → AI & sharing".into());
+    }
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(20 * 60))
+        .connect_timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|e| format!("could not create HTTP client: {e}"))?;
+    let mut wire_messages = Vec::with_capacity(messages.len() + 1);
+    if !system.is_empty() {
+        wire_messages.push(json!({ "role": "system", "content": system }));
+    }
+    for m in messages {
+        wire_messages.push(json!({ "role": m.role, "content": m.content }));
+    }
+    let mut body = json!({
+        "model": model,
+        "stream": true,
+        "messages": wire_messages,
+    });
+    if let Some(limit) = max_tokens {
+        body["max_tokens"] = json!(limit);
+    }
+    let base = base_url.trim_end_matches('/');
+    let mut req = client
+        .post(format!("{base}/chat/completions"))
+        .header("content-type", "application/json")
+        .body(body.to_string());
+    if !key.is_empty() {
+        req = req.bearer_auth(key);
+    }
+    let resp = req.send().map_err(|e| {
+        if e.is_connect() {
+            format!("could not reach {base} — is the service running?")
+        } else {
+            format!("could not reach the AI service: {e}")
+        }
+    })?;
+    let status = resp.status();
+    if !status.is_success() {
+        return Err(error_message(
+            status.as_u16(),
+            &resp.text().unwrap_or_default(),
+        ));
+    }
+    read_chat_stream_deltas(resp, on_delta)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -887,5 +1003,26 @@ mod tests {
             resolve_model(provider("claude-code").unwrap(), None, None),
             "opus"
         );
+    }
+
+    #[test]
+    fn chat_stream_deltas_emit_chunks_and_cancel() {
+        let stream = sse(&[
+            json!({ "choices": [{ "delta": { "role": "assistant" } }] }),
+            json!({ "choices": [{ "delta": { "content": "" } }] }),
+            json!({ "choices": [{ "delta": { "content": "Hello " } }] }),
+            json!({ "choices": [{ "delta": { "content": "vault" }, "finish_reason": "stop" }] }),
+        ]);
+        let mut seen = Vec::new();
+        let full = read_chat_stream_deltas(stream.as_bytes(), |chunk, total| {
+            seen.push((chunk.to_string(), total));
+            true
+        })
+        .unwrap();
+        assert_eq!(full, "Hello vault");
+        assert_eq!(seen, vec![("Hello ".into(), 6), ("vault".into(), 11)]);
+
+        let err = read_chat_stream_deltas(stream.as_bytes(), |_, _| false).unwrap_err();
+        assert_eq!(err, "cancelled");
     }
 }

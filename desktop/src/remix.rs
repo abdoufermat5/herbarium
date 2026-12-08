@@ -293,6 +293,125 @@ fn ask_api_at(
     read_stream(resp, progress)
 }
 
+/// Read an Anthropic Messages API event stream, invoking `on_delta(piece, total_chars)`
+/// for every non-empty text delta. Returning `false` cancels the stream.
+pub fn read_stream_deltas<F: FnMut(&str, usize) -> bool>(
+    reader: impl Read,
+    mut on_delta: F,
+) -> Result<String, String> {
+    let mut text = String::new();
+    let mut stop_reason: Option<String> = None;
+    let mut data = String::new();
+    let mut chars = 0usize;
+    for line in BufReader::new(reader).lines() {
+        let line = line.map_err(|e| format!("the connection broke: {e}"))?;
+        if let Some(d) = line.strip_prefix("data:") {
+            data.push_str(d.trim_start());
+            continue;
+        }
+        if !line.is_empty() || data.is_empty() {
+            continue;
+        }
+        let event: Value = serde_json::from_str(&data).map_err(|e| format!("bad event: {e}"))?;
+        data.clear();
+        match event["type"].as_str().unwrap_or_default() {
+            "content_block_delta" if event["delta"]["type"] == "text_delta" => {
+                let piece = event["delta"]["text"].as_str().unwrap_or_default();
+                if !piece.is_empty() {
+                    text.push_str(piece);
+                    chars += piece.chars().count();
+                    if !on_delta(piece, chars) {
+                        return Err("cancelled".into());
+                    }
+                }
+            }
+            "message_delta" => {
+                if let Some(r) = event["delta"]["stop_reason"].as_str() {
+                    stop_reason = Some(r.to_string());
+                }
+            }
+            "error" => {
+                return Err(api_error(&event));
+            }
+            _ => {}
+        }
+    }
+    match stop_reason.as_deref() {
+        Some("refusal") => Err("the model declined to answer".into()),
+        Some("max_tokens") => Err("the answer was too long for the model to finish".into()),
+        Some(_) => Ok(text),
+        None => Err("the answer was cut off".into()),
+    }
+}
+
+/// Ask the Anthropic Messages API with a multi-turn message history, streaming
+/// every non-empty text delta to `on_delta`.
+pub fn ask_api_messages<F: FnMut(&str, usize) -> bool>(
+    key: &str,
+    model: &str,
+    system: &str,
+    messages: &[crate::ai::ChatMessage],
+    on_delta: F,
+) -> Result<String, String> {
+    ask_api_messages_at(&api_base(), key, model, system, messages, on_delta)
+}
+
+fn ask_api_messages_at<F: FnMut(&str, usize) -> bool>(
+    base: &str,
+    key: &str,
+    model: &str,
+    system: &str,
+    messages: &[crate::ai::ChatMessage],
+    on_delta: F,
+) -> Result<String, String> {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(20 * 60))
+        .connect_timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|e| format!("could not create HTTP client: {e}"))?;
+    let wire_messages: Vec<Value> = messages
+        .iter()
+        .map(|m| {
+            let role = if m.role == "assistant" {
+                "assistant"
+            } else {
+                "user"
+            };
+            json!({ "role": role, "content": m.content })
+        })
+        .collect();
+    let body = json!({
+        "model": model,
+        "max_tokens": MAX_TOKENS,
+        "stream": true,
+        "thinking": { "type": "adaptive" },
+        "fallbacks": "default",
+        "system": system,
+        "messages": wire_messages,
+    });
+    let resp = client
+        .post(format!("{base}/v1/messages"))
+        .header("x-api-key", key)
+        .header("anthropic-version", "2023-06-01")
+        .header("anthropic-beta", "server-side-fallback-2026-07-01")
+        .header("content-type", "application/json")
+        .body(body.to_string())
+        .send()
+        .map_err(|e| format!("could not reach the Anthropic API: {e}"))?;
+    let status = resp.status();
+    if !status.is_success() {
+        let raw = resp.text().unwrap_or_default();
+        let parsed: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+        return Err(if parsed.is_null() {
+            format!("the Anthropic API answered HTTP {status}")
+        } else {
+            api_error(&parsed)
+        });
+    }
+    read_stream_deltas(resp, on_delta)
+}
+
 /// Claude Code's tools, none of which a remix needs.
 const NO_TOOLS: &str = "Bash,Edit,MultiEdit,Write,Read,Glob,Grep,LS,NotebookEdit,NotebookRead,WebFetch,WebSearch,Task,Agent,TodoWrite";
 
@@ -491,6 +610,75 @@ pub fn run_text(
             }
             let base = crate::ai::base_url(provider, job.base_url)?;
             crate::ai::ask_chat(&base, job.key, job.model, system, &job.prompt, progress)
+        }
+    }
+}
+
+/// Format multi-turn conversation history into a single prompt for CLI providers.
+fn format_history_for_cli(messages: &[crate::ai::ChatMessage]) -> String {
+    if messages.len() == 1 && messages[0].role == "user" {
+        return messages[0].content.clone();
+    }
+    let mut out = String::new();
+    for (i, msg) in messages.iter().enumerate() {
+        if i > 0 {
+            out.push_str("\n\n");
+        }
+        let label = match msg.role.as_str() {
+            "assistant" => "Assistant",
+            "system" => "System",
+            _ => "User",
+        };
+        out.push_str(label);
+        out.push_str(":\n");
+        out.push_str(&msg.content);
+    }
+    out
+}
+
+/// Stream a multi-turn chat conversation through the configured AI provider,
+/// invoking `on_delta(delta_text, total_chars)` on each text chunk.
+pub fn run_chat_stream<F: FnMut(&str, usize) -> bool>(
+    job: &Job<'_>,
+    system: &str,
+    messages: &[crate::ai::ChatMessage],
+    mut on_delta: F,
+) -> Result<String, String> {
+    match job.provider {
+        "anthropic" => {
+            let key = job
+                .key
+                .ok_or("add your Anthropic API key in Settings → AI & sharing first")?;
+            ask_api_messages(key, job.model, system, messages, on_delta)
+        }
+        "claude-code" => {
+            let prompt = format_history_for_cli(messages);
+            let answer = ask_claude_code(job.claude_path, job.model, system, &prompt, |_| true)?;
+            let chars = answer.chars().count();
+            if !answer.is_empty() && !on_delta(&answer, chars) {
+                return Err("cancelled".into());
+            }
+            Ok(answer)
+        }
+        other => {
+            let provider = crate::ai::provider(other)
+                .ok_or_else(|| format!("unknown AI provider `{other}`"))?;
+            if provider.needs_key && job.key.is_none() {
+                return Err(format!(
+                    "add your {} API key in Settings → AI & sharing first",
+                    provider.label
+                ));
+            }
+            let base = crate::ai::base_url(provider, job.base_url)?;
+            crate::ai::ask_chat_messages(
+                &base,
+                job.key.unwrap_or(""),
+                job.model,
+                system,
+                messages,
+                None,
+                on_delta,
+            )
         }
     }
 }
@@ -763,5 +951,29 @@ mod tests {
             .contains("not found")
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stream_deltas_emit_each_text_chunk_and_cancel() {
+        let stream = sse(&[
+            json!({ "type": "message_start", "message": {} }),
+            json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "thinking_delta", "thinking": "plan" } }),
+            json!({ "type": "content_block_delta", "index": 1, "delta": { "type": "text_delta", "text": "Hello " } }),
+            json!({ "type": "content_block_delta", "index": 1, "delta": { "type": "text_delta", "text": "world" } }),
+            json!({ "type": "message_delta", "delta": { "stop_reason": "end_turn" } }),
+            json!({ "type": "message_stop" }),
+        ]);
+        let mut chunks = Vec::new();
+        let text = read_stream_deltas(stream.as_bytes(), |piece, total| {
+            chunks.push((piece.to_string(), total));
+            true
+        })
+        .unwrap();
+        assert_eq!(text, "Hello world");
+        assert_eq!(chunks, vec![("Hello ".into(), 6), ("world".into(), 11)]);
+        assert_eq!(
+            read_stream_deltas(stream.as_bytes(), |_, _| false).unwrap_err(),
+            "cancelled"
+        );
     }
 }

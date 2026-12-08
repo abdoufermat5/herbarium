@@ -22,6 +22,8 @@ pub struct AppState {
     /// Read-only vault metadata for serving `herbarium://` pages and assets
     /// without taking the host lock.
     pub protocol: crate::protocol::ProtocolState,
+    /// Local Wi-Fi mobile review HTTP server state.
+    pub lan_review: crate::lan_review::LanReviewState,
 }
 
 impl AppState {
@@ -31,6 +33,7 @@ impl AppState {
             models: Mutex::new(std::collections::HashMap::new()),
             ai_scan: Mutex::new(None),
             protocol: crate::protocol::ProtocolState::default(),
+            lan_review: crate::lan_review::LanReviewState::new(),
         }
     }
 }
@@ -1556,4 +1559,277 @@ pub async fn copy_rich(app: tauri::AppHandle, html: String, text: String) -> Cmd
     app.clipboard()
         .write_html(html, Some(text))
         .map_err(|e| format!("could not copy: {e}"))
+}
+
+fn vault_dir_of(app: &tauri::AppHandle) -> CmdResult<PathBuf> {
+    let state = app.state::<AppState>();
+    let host = state.host.lock().map_err(|e| e.to_string())?;
+    host.vault_path()
+        .map(Path::to_path_buf)
+        .ok_or_else(|| "no vault open".to_string())
+}
+
+fn load_page_with_highlights(
+    state: &State<'_, AppState>,
+    id: &str,
+) -> CmdResult<(
+    crate::export::ExportPage,
+    Vec<herbarium_core::Highlight>,
+)> {
+    let (page, raw_highlights) = {
+        let host = state.host.lock().map_err(|e| e.to_string())?;
+        let page = host.call(
+            Caller::Ui,
+            "pages.get",
+            json!({ "id": id, "format": "html" }),
+        )?;
+        let hl = host
+            .call(Caller::Ui, "highlights.list", json!({ "page": id }))
+            .unwrap_or_else(|_| json!([]));
+        (page, hl)
+    };
+    let meta = &page["meta"];
+    let export_page = crate::export::ExportPage {
+        id: id.to_string(),
+        title: meta["title"].as_str().unwrap_or(id).to_string(),
+        folder: meta["folder"].as_str().map(str::to_string),
+        tags: meta["tags"]
+            .as_array()
+            .map(|t| {
+                t.iter()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        html: page["html"].as_str().unwrap_or_default().to_string(),
+    };
+    let highlights: Vec<herbarium_core::Highlight> =
+        serde_json::from_value(raw_highlights).unwrap_or_default();
+    Ok((export_page, highlights))
+}
+
+#[tauri::command]
+pub async fn ask_vault(
+    app: tauri::AppHandle,
+    chat_id: String,
+    messages: Vec<crate::ask::ChatTurn>,
+    folder: Option<String>,
+) -> CmdResult<crate::ask::AskVaultResult> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::ask::run_ask_vault(&app, &chat_id, &messages, folder.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn cancel_ask_vault(chat_id: String) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::ask::cancel_ask_vault(&chat_id);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn synthesize_vault_page(
+    app: tauri::AppHandle,
+    title: String,
+    question: String,
+    answer: String,
+    source_ids: Vec<String>,
+    folder: Option<String>,
+) -> CmdResult<Value> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::ask::synthesize_page(
+            &app,
+            &title,
+            &question,
+            &answer,
+            &source_ids,
+            folder.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn import_url(
+    app: tauri::AppHandle,
+    url: String,
+    folder: Option<String>,
+    clean: bool,
+    allow_cdn: bool,
+    replace_id: Option<String>,
+) -> CmdResult<crate::capture::ImportUrlResult> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::capture::import_url(
+            &app,
+            &url,
+            folder.as_deref(),
+            clean,
+            allow_cdn,
+            replace_id.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn check_url_duplicates(
+    app: tauri::AppHandle,
+    url: Option<String>,
+    title: Option<String>,
+) -> CmdResult<Vec<herbarium_core::readability::DuplicateCandidate>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::capture::check_url_duplicates(&app, url.as_deref(), title.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn write_export_file(dest: String, content: String) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        herbarium_core::vault::write_atomic(Path::new(&dest), content.as_bytes())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn export_printable_page(
+    app: tauri::AppHandle,
+    page_id: String,
+    dest: String,
+    show_recall: bool,
+) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = vault_dir_of(&app)?;
+        let state = app.state::<AppState>();
+        let (page, highlights) = load_page_with_highlights(&state, &page_id)?;
+        let html = crate::export::printable_page(&vault, &page, &highlights, show_recall);
+        herbarium_core::vault::write_atomic(Path::new(&dest), html.as_bytes())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn export_printable_path(
+    app: tauri::AppHandle,
+    path_id: String,
+    dest: String,
+    show_recall: bool,
+) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let (vault, path_name, path_desc, page_ids) = {
+            let host = state.host.lock().map_err(|e| e.to_string())?;
+            let vault = host
+                .vault_path()
+                .ok_or("no vault open")?
+                .to_path_buf();
+            let path = host.call(Caller::Ui, "paths.get", json!({ "id": path_id }))?;
+            let name = path["name"].as_str().unwrap_or(&path_id).to_string();
+            let desc = path["description"].as_str().unwrap_or_default().to_string();
+            let ids: Vec<String> = path["pages"]
+                .as_array()
+                .map(|arr| {
+                    arr.iter()
+                        .filter(|p| !p["missing"].as_bool().unwrap_or(false))
+                        .filter_map(|p| p["id"].as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            (vault, name, desc, ids)
+        };
+        let mut items = Vec::with_capacity(page_ids.len());
+        for id in page_ids {
+            items.push(load_page_with_highlights(&state, &id)?);
+        }
+        let html = crate::export::printable_path(&vault, &path_name, &path_desc, &items, show_recall);
+        herbarium_core::vault::write_atomic(Path::new(&dest), html.as_bytes())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn git_sync_status(app: tauri::AppHandle) -> CmdResult<crate::git_sync::GitSyncStatus> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = vault_dir_of(&app)?;
+        Ok(crate::git_sync::status(&vault))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn git_sync_init(
+    app: tauri::AppHandle,
+    remote_url: Option<String>,
+) -> CmdResult<crate::git_sync::GitSyncStatus> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = vault_dir_of(&app)?;
+        crate::git_sync::init(&vault, remote_url.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn git_sync_remote(
+    app: tauri::AppHandle,
+    remote_url: String,
+) -> CmdResult<crate::git_sync::GitSyncStatus> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = vault_dir_of(&app)?;
+        crate::git_sync::set_remote(&vault, &remote_url)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn git_sync_now(
+    app: tauri::AppHandle,
+    message: Option<String>,
+) -> CmdResult<crate::git_sync::GitSyncStatus> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = vault_dir_of(&app)?;
+        crate::git_sync::sync_now(&vault, message.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn mobile_review_status(
+    app: tauri::AppHandle,
+) -> CmdResult<crate::lan_review::MobileReviewStatus> {
+    tauri::async_runtime::spawn_blocking(move || crate::lan_review::status(&app))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn mobile_review_start(
+    app: tauri::AppHandle,
+) -> CmdResult<crate::lan_review::MobileReviewStatus> {
+    tauri::async_runtime::spawn_blocking(move || crate::lan_review::start(&app))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn mobile_review_stop(
+    app: tauri::AppHandle,
+) -> CmdResult<crate::lan_review::MobileReviewStatus> {
+    tauri::async_runtime::spawn_blocking(move || crate::lan_review::stop(&app))
+        .await
+        .map_err(|e| e.to_string())?
 }

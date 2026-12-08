@@ -221,7 +221,7 @@
     return best;
   }
 
-  function wrap(index, start, end, h) {
+  function wrap(index, start, end, h, quiz) {
     var parts = [];
     for (var i = 0; i < index.nodes.length; i++) {
       var e = index.nodes[i];
@@ -236,15 +236,16 @@
       if (p.to < node.nodeValue.length) node.splitText(p.to);
       if (p.from > 0) node = node.splitText(p.from);
       var mark = document.createElement("mark");
-      mark.className = HL;
+      mark.className = h.recall && quiz ? HL + " cloze" : HL;
       mark.setAttribute("data-hl", h.id);
       mark.setAttribute("data-color", h.color || "yellow");
+      if (h.recall) mark.setAttribute("data-recall", "1");
       node.parentNode.insertBefore(mark, node);
       mark.appendChild(node);
     }
   }
 
-  function applyHighlights(items) {
+  function applyHighlights(items, quiz) {
     if (!document.getElementById("herbarium-hl-style")) {
       var style = document.createElement("style");
       style.id = "herbarium-hl-style";
@@ -254,7 +255,10 @@
         "mark." + HL + "[data-color=green]{background:rgba(74,222,128,.38)}" +
         "mark." + HL + "[data-color=blue]{background:rgba(96,165,250,.38)}" +
         "mark." + HL + "[data-color=pink]{background:rgba(244,114,182,.38)}" +
-        "mark." + HL + ".flash{outline:2px solid currentColor}";
+        "mark." + HL + ".flash{outline:2px solid currentColor}" +
+        "mark." + HL + ".cloze:not(.revealed){color:transparent!important;background:rgba(128,128,128,0.28)!important;border-bottom:1.5px dashed rgba(128,128,128,0.65);border-radius:3px;cursor:pointer;user-select:none}" +
+        "mark." + HL + ".cloze:not(.revealed):hover{background:rgba(128,128,128,0.38)!important}" +
+        "mark." + HL + ".cloze.revealed{transition:color 0.18s ease,background 0.18s ease}";
       (document.head || document.documentElement).appendChild(style);
     }
     var savedFind = activeFind.query
@@ -274,7 +278,7 @@
       var index = textIndex();
       var at = locate(index.text, h);
       if (at < 0) continue;
-      wrap(index, at, at + h.quote.length, h);
+      wrap(index, at, at + h.quote.length, h, !!quiz);
       found.push(h.id);
     }
     if (savedFind) {
@@ -286,7 +290,19 @@
   document.addEventListener("click", function (e) {
     var mark = e.target && e.target.closest ? e.target.closest("mark." + HL) : null;
     if (!mark || String(getSelection() || "").length) return;
-    window.parent.postMessage({ type: "herbarium:highlight-click", id: mark.getAttribute("data-hl") }, "*");
+    var hlId = mark.getAttribute("data-hl") || "";
+    if (mark.classList && mark.classList.contains("cloze") && !mark.classList.contains("revealed")) {
+      var segs = document.querySelectorAll("mark." + HL);
+      for (var i = 0; i < segs.length; i++) {
+        if (segs[i].getAttribute("data-hl") === hlId) {
+          segs[i].classList.add("revealed");
+        }
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    window.parent.postMessage({ type: "herbarium:highlight-click", id: hlId }, "*");
   });
 
   /* ---------------------------------------------------------- in-page find */
@@ -383,6 +399,7 @@
         cur.namespaceURI === "http://www.w3.org/2000/svg" ||
         cur.hidden ||
         (cur.classList && cur.classList.contains("herbarium-recall-cover")) ||
+        (cur.classList && cur.classList.contains("cloze") && !cur.classList.contains("revealed")) ||
         (cur.hasAttribute && cur.hasAttribute("data-herbarium-recall") && !cur.hasAttribute("data-herbarium-shown"))
       ) {
         ok = false;
@@ -718,6 +735,12 @@
       postToParent({ type: "herbarium:find-open", selection: selection });
       return;
     }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "p" || e.key === "P")) {
+      e.preventDefault();
+      e.stopPropagation();
+      postToParent({ type: "herbarium:print-request" });
+      return;
+    }
     if (e.key === "F3") {
       e.preventDefault();
       e.stopPropagation();
@@ -744,6 +767,173 @@
     window.parent.postMessage({ type: "herbarium:link", href: href }, "*");
   });
 
+  /* --------------------------------------------------- adaptive theme & width */
+
+  var THEME_STYLE_ID = "herbarium-theme-style";
+
+  function parseRgba(c) {
+    if (!c || typeof c !== "string") return null;
+    var m = /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/.exec(c);
+    if (!m) {
+      m = /rgba?\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+%?))?\s*\)/.exec(c);
+    }
+    if (!m) return null;
+    var a = 1;
+    if (m[4] !== undefined) {
+      a = m[4].indexOf("%") >= 0 ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+    }
+    return { r: parseFloat(m[1]), g: parseFloat(m[2]), b: parseFloat(m[3]), a: isNaN(a) ? 1 : a };
+  }
+
+  function isPageAlreadyDark() {
+    var root = document.body || document.documentElement;
+    if (!root) return false;
+    var cs = getComputedStyle(root);
+    var htmlCs = document.documentElement && document.documentElement !== root ? getComputedStyle(document.documentElement) : null;
+    var bg = parseRgba(cs.backgroundColor);
+    if ((!bg || bg.a <= 0.5) && htmlCs) {
+      bg = parseRgba(htmlCs.backgroundColor);
+    }
+    if (bg && bg.a > 0.5) {
+      var lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
+      if (lum < 110) return true;
+    }
+    var scheme = (String(cs.colorScheme || "") + " " + (htmlCs ? String(htmlCs.colorScheme || "") : "")).toLowerCase();
+    return scheme.indexOf("dark") >= 0;
+  }
+
+  function applyThemeAdapt(dark, width) {
+    var style = document.getElementById(THEME_STYLE_ID);
+    if (style) style.textContent = "";
+    var rules = [];
+    if (dark && !isPageAlreadyDark()) {
+      rules.push(
+        '@media screen { html { filter: invert(0.92) hue-rotate(180deg) !important; background: #e8e7e3 !important; } ' +
+        'img, video, canvas, picture, iframe, [style*="background-image"] { filter: invert(1) hue-rotate(180deg) !important; } }'
+      );
+    }
+    if (width === "narrow") {
+      rules.push("body { max-width: 720px !important; margin-left: auto !important; margin-right: auto !important; }");
+    } else if (width === "wide") {
+      rules.push("body { max-width: 960px !important; margin-left: auto !important; margin-right: auto !important; }");
+    }
+    if (rules.length > 0) {
+      if (!style) {
+        style = document.createElement("style");
+        style.id = THEME_STYLE_ID;
+        (document.head || document.documentElement).appendChild(style);
+      }
+      style.textContent = rules.join("\n");
+    } else if (style && style.parentNode) {
+      style.parentNode.removeChild(style);
+    }
+  }
+
+  /* -------------------------------------------- scroll progress & restore */
+
+  var scrollRaf = 0;
+  var lastScrollState = null;
+
+  function computeActiveHeading() {
+    var els = document.querySelectorAll(SELECTOR);
+    if (!els.length) return -1;
+    var active = -1;
+    for (var i = 0; i < els.length && i < MAX_HEADINGS; i++) {
+      if (els[i].getBoundingClientRect().top <= 96) {
+        active = i;
+      }
+    }
+    return active >= 0 ? active : 0;
+  }
+
+  function emitScrollState(force) {
+    var docEl = document.documentElement;
+    var scrollHeight = docEl ? docEl.scrollHeight : 0;
+    var innerH = window.innerHeight || 0;
+    var maxScroll = Math.max(0, scrollHeight - innerH);
+    var scrollY = typeof window.scrollY === "number" ? window.scrollY : (window.pageYOffset || 0);
+    var progress = maxScroll > 0 ? Math.min(1, Math.max(0, scrollY / maxScroll)) : 1;
+    var activeHeading = computeActiveHeading();
+    if (
+      !force &&
+      lastScrollState &&
+      Math.abs(progress - lastScrollState.progress) < 0.005 &&
+      Math.abs(scrollY - lastScrollState.scrollY) < 16 &&
+      activeHeading === lastScrollState.activeHeading
+    ) {
+      return;
+    }
+    lastScrollState = { progress: progress, scrollY: scrollY, activeHeading: activeHeading };
+    postToParent({
+      type: "herbarium:scroll-state",
+      progress: progress,
+      scrollY: scrollY,
+      activeHeading: activeHeading,
+    });
+  }
+
+  function scheduleScrollState() {
+    if (scrollRaf) return;
+    var raf = window.requestAnimationFrame || function (cb) { return setTimeout(cb, 16); };
+    scrollRaf = raf(function () {
+      scrollRaf = 0;
+      emitScrollState(false);
+    });
+  }
+
+  window.addEventListener("scroll", scheduleScrollState, { passive: true });
+  window.addEventListener("resize", scheduleScrollState, { passive: true });
+
+  var restoreTimer = null;
+  var restoreCancelCleanup = null;
+
+  function cancelScrollRestore() {
+    if (restoreTimer !== null) {
+      clearTimeout(restoreTimer);
+      restoreTimer = null;
+    }
+    if (restoreCancelCleanup) {
+      restoreCancelCleanup();
+      restoreCancelCleanup = null;
+    }
+  }
+
+  function restoreScroll(progress, scrollY) {
+    cancelScrollRestore();
+    var p = typeof progress === "number" && isFinite(progress) ? Math.min(1, Math.max(0, progress)) : 0;
+    var sy = typeof scrollY === "number" && isFinite(scrollY) ? Math.max(0, scrollY) : 0;
+
+    function applyScroll() {
+      var docEl = document.documentElement;
+      var maxScroll = Math.max(0, (docEl ? docEl.scrollHeight : 0) - (window.innerHeight || 0));
+      var targetY = p > 0 && maxScroll > 0 ? Math.round(p * maxScroll) : Math.round(sy);
+      window.scrollTo(0, targetY);
+      return docEl ? docEl.scrollHeight : 0;
+    }
+
+    var initialHeight = applyScroll();
+    var onUserInput = function () {
+      cancelScrollRestore();
+    };
+    window.addEventListener("wheel", onUserInput, { passive: true });
+    window.addEventListener("touchstart", onUserInput, { passive: true });
+    window.addEventListener("keydown", onUserInput);
+    restoreCancelCleanup = function () {
+      window.removeEventListener("wheel", onUserInput);
+      window.removeEventListener("touchstart", onUserInput);
+      window.removeEventListener("keydown", onUserInput);
+    };
+    restoreTimer = setTimeout(function () {
+      restoreTimer = null;
+      var docEl = document.documentElement;
+      var newHeight = docEl ? docEl.scrollHeight : 0;
+      if (newHeight > initialHeight) {
+        applyScroll();
+      }
+      cancelScrollRestore();
+    }, 180);
+  }
+
   var lastReport = "";
   function report() {
     var items = headings();
@@ -768,7 +958,7 @@
       var zoom = Math.min(2, Math.max(0.5, data.zoom));
       document.documentElement.style.zoom = zoom === 1 ? "" : String(zoom);
     } else if (data.type === "herbarium:highlights" && Array.isArray(data.items)) {
-      applyHighlights(data.items);
+      applyHighlights(data.items, !!data.quiz);
     } else if (data.type === "herbarium:highlight-scroll" && typeof data.id === "string") {
       var mark = document.querySelector('mark.' + HL + '[data-hl="' + data.id.replace(/[^A-Za-z0-9_-]/g, "") + '"]');
       if (mark) {
@@ -776,6 +966,12 @@
         mark.classList.add("flash");
         setTimeout(function () { mark.classList.remove("flash"); }, 1200);
       }
+    } else if (data.type === "herbarium:theme-adapt") {
+      applyThemeAdapt(!!data.dark, data.width);
+    } else if (data.type === "herbarium:scroll-restore") {
+      restoreScroll(data.progress, data.scrollY);
+    } else if (data.type === "herbarium:print") {
+      window.print();
     } else if (data.type === "herbarium:digest") {
       var d = null;
       try {
@@ -811,17 +1007,26 @@
     } else if (data.type === "herbarium:hello") {
       lastReport = "";
       report();
+      emitScrollState(true);
     }
   });
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", report);
+    document.addEventListener("DOMContentLoaded", function () {
+      report();
+      emitScrollState(false);
+    });
   } else {
     report();
+    emitScrollState(false);
   }
   // Pages often build their content in script; report again once settled.
   window.addEventListener("load", function () {
     report();
-    setTimeout(report, 800);
+    emitScrollState(false);
+    setTimeout(function () {
+      report();
+      emitScrollState(false);
+    }, 800);
   });
 })();

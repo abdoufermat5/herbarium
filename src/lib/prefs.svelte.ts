@@ -5,9 +5,12 @@
 
 import { applyTypography, TEXT_SCALES, TYPE_STYLE_IDS } from "./typography";
 import type { TypeStyle } from "./typography";
+import type { ReaderWidth } from "./types";
 
 const KEY = "herbarium.prefs";
 const LAST_IMPORT_KEY = "herbarium.lastImportFolder";
+const SCROLL_KEY = "herbarium.scroll.v1";
+const MAX_SCROLL_BOOKMARKS = 200;
 
 export type StartView = "today" | "list" | "review";
 export type ImportTarget = "browsing" | "root" | "last";
@@ -46,6 +49,12 @@ export interface Prefs {
   externalEditorCommand: string;
   /** Zoom applied to pages in the reader. */
   readerZoom: number;
+  /** Invert light pages to match dark theme in the reader. */
+  readerDarkAdapt: boolean;
+  /** Constrain page body width in the reader. */
+  readerWidth: ReaderWidth;
+  /** Show the table of contents drawer in the reader. */
+  readerTocOpen: boolean;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -67,6 +76,9 @@ export const DEFAULT_PREFS: Prefs = {
   externalEditor: "",
   externalEditorCommand: "",
   readerZoom: 1,
+  readerDarkAdapt: false,
+  readerWidth: "full",
+  readerTocOpen: false,
 };
 
 /** Values offered in the settings UI. */
@@ -109,6 +121,9 @@ function sanitize(raw: unknown): Prefs {
     externalEditor: text(r.externalEditor, d.externalEditor),
     externalEditorCommand: text(r.externalEditorCommand, d.externalEditorCommand),
     readerZoom: oneOf(r.readerZoom, READER_ZOOMS, d.readerZoom),
+    readerDarkAdapt: bool(r.readerDarkAdapt, d.readerDarkAdapt),
+    readerWidth: oneOf(r.readerWidth, ["full", "wide", "narrow"], d.readerWidth),
+    readerTocOpen: bool(r.readerTocOpen, d.readerTocOpen),
   };
 }
 
@@ -144,6 +159,72 @@ export function lastImportFolder(): string {
 export function rememberImportFolder(folder: string) {
   try {
     localStorage.setItem(LAST_IMPORT_KEY, folder);
+  } catch {
+    /* ignore */
+  }
+}
+
+export interface ScrollBookmark {
+  progress: number;
+  scrollY: number;
+  at: number;
+}
+
+function readScrollMap(): Record<string, ScrollBookmark> {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(SCROLL_KEY) ?? "null");
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    return raw as Record<string, ScrollBookmark>;
+  } catch {
+    return {};
+  }
+}
+
+export function getScrollBookmark(pageId: string): ScrollBookmark | null {
+  try {
+    const map = readScrollMap();
+    const entry = map[pageId];
+    if (
+      !entry ||
+      typeof entry !== "object" ||
+      typeof entry.progress !== "number" ||
+      !Number.isFinite(entry.progress) ||
+      typeof entry.scrollY !== "number" ||
+      !Number.isFinite(entry.scrollY) ||
+      typeof entry.at !== "number" ||
+      !Number.isFinite(entry.at)
+    ) {
+      return null;
+    }
+    return {
+      progress: Math.min(1, Math.max(0, entry.progress)),
+      scrollY: Math.max(0, entry.scrollY),
+      at: entry.at,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveScrollBookmark(pageId: string, progress: number, scrollY: number): void {
+  try {
+    const map = readScrollMap();
+    map[pageId] = {
+      progress: Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : 0,
+      scrollY: Number.isFinite(scrollY) ? Math.max(0, scrollY) : 0,
+      at: Date.now(),
+    };
+    const entries = Object.entries(map);
+    if (entries.length > MAX_SCROLL_BOOKMARKS) {
+      entries.sort((a, b) => (b[1]?.at ?? 0) - (a[1]?.at ?? 0));
+      const trimmed: Record<string, ScrollBookmark> = {};
+      for (const [id, bm] of entries.slice(0, MAX_SCROLL_BOOKMARKS)) {
+        trimmed[id] = bm;
+      }
+      localStorage.setItem(SCROLL_KEY, JSON.stringify(trimmed));
+    } else {
+      localStorage.setItem(SCROLL_KEY, JSON.stringify(map));
+    }
   } catch {
     /* ignore */
   }

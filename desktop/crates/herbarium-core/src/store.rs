@@ -287,6 +287,17 @@ impl Store {
         )
     }
 
+    /// Pages whose metadata carries at least one highlight in `ext.highlights`.
+    pub fn with_highlights(&self) -> Result<Vec<PageMeta>, String> {
+        self.query_metas(
+            &format!(
+                "SELECT {COLUMNS} FROM pages WHERE json_type(ext, '$.highlights') = 'array' AND json_array_length(ext, '$.highlights') > 0"
+            ),
+            [],
+        )
+        .map_err(|e| e.to_string())
+    }
+
     /// List page metadata, optionally limited to a folder (including its
     /// subfolders) or an exact tag, in the same `title COLLATE NOCASE` order
     /// as `all`. Folder/tag/limit are pushed into SQL rather than filtering in
@@ -1428,5 +1439,33 @@ mod tests {
             store.get_meta("a").unwrap().unwrap().tags,
             vec!["new".to_string()]
         );
+    }
+
+    #[test]
+    fn with_highlights_returns_only_pages_with_non_empty_highlights() {
+        let store = memory_store();
+
+        let mut plain = PageMeta::new("plain".into());
+        plain.title = "Plain".into();
+        store.upsert(&plain, "", 0).unwrap();
+
+        let mut empty = PageMeta::new("empty".into());
+        empty.title = "Empty".into();
+        empty
+            .ext
+            .insert("highlights".into(), serde_json::json!([]));
+        store.upsert(&empty, "", 0).unwrap();
+
+        let mut marked = PageMeta::new("marked".into());
+        marked.title = "Marked".into();
+        marked.ext.insert(
+            "highlights".into(),
+            serde_json::json!([{ "id": "h1", "quote": "key idea", "color": "yellow", "at": 100 }]),
+        );
+        store.upsert(&marked, "", 0).unwrap();
+
+        let found = store.with_highlights().unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].id, "marked");
     }
 }

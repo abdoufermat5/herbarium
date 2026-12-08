@@ -3,7 +3,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { listen } from "@tauri-apps/api/event";
   import { invoke } from "@tauri-apps/api/core";
-  import { app, applyVaultEvent, pendingFiles, initApp, clearFilters, toggleSidebar, goView, openPage, reloadPages, toast, errorMessage, openAi, openPlantPath } from "./lib/state.svelte";
+  import { app, applyVaultEvent, pendingFiles, initApp, clearFilters, toggleSidebar, goView, openPage, closeTab, cycleTab, reloadPages, toast, errorMessage, openAi, openPlantPath } from "./lib/state.svelte";
   import {
     loadGraphView, loadSettingsView, loadTrashView, loadPathView, loadAiPanel,
     loadImportDialog, loadAiImportDialog, loadHealthDialog, loadPlantPathDialog,
@@ -18,6 +18,7 @@
   import ReviewView from "./components/ReviewView.svelte";
   import TodayView from "./components/TodayView.svelte";
   import ReadView from "./components/ReadView.svelte";
+  import ReaderTabs from "./components/ReaderTabs.svelte";
   import LookDialog from "./components/LookDialog.svelte";
   import Thumbnailer from "./components/Thumbnailer.svelte";
   import Onboarding from "./components/Onboarding.svelte";
@@ -34,6 +35,17 @@
   import type { CaptureOffer } from "./lib/types";
   import type { VaultEvent } from "./lib/vault-events";
   import { t } from "./lib/i18n.svelte";
+
+  let highlightsViewPromise: Promise<typeof import("./components/HighlightsView.svelte").default> | null = null;
+  function loadHighlightsView() {
+    highlightsViewPromise ??= import("./components/HighlightsView.svelte")
+      .then((m) => m.default)
+      .catch((e) => {
+        highlightsViewPromise = null;
+        throw e;
+      });
+    return highlightsViewPromise;
+  }
 
   let dragging = $state(false);
   let veilEl: HTMLElement | undefined = $state();
@@ -113,6 +125,39 @@
     if (mod && e.key.toLowerCase() === "j" && app.config?.vaultPath && !document.querySelector('[aria-modal="true"]')) {
       e.preventDefault();
       openAi();
+      return;
+    }
+    if (
+      mod &&
+      !e.shiftKey &&
+      !e.altKey &&
+      e.key.toLowerCase() === "w" &&
+      app.readId &&
+      !app.reviewSession &&
+      app.openTabs.length > 1 &&
+      !app.importOpen &&
+      !app.paletteOpen &&
+      !document.querySelector('[aria-modal="true"]') &&
+      !isTypingTarget(e.target)
+    ) {
+      e.preventDefault();
+      void closeTab(app.readId);
+      return;
+    }
+    if (
+      e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      e.key === "Tab" &&
+      app.readId &&
+      !app.reviewSession &&
+      app.openTabs.length > 1 &&
+      !app.importOpen &&
+      !app.paletteOpen &&
+      !document.querySelector('[aria-modal="true"]')
+    ) {
+      e.preventDefault();
+      cycleTab(e.shiftKey ? -1 : 1);
       return;
     }
 
@@ -424,13 +469,35 @@
     {#if app.sidebarOpen && !(app.focusMode && app.readId)}<Sidebar />{/if}
     <main class="main">
       {#if app.readId}
-        {#key app.readId}
-          <ReadView id={app.readId} />
-        {/key}
+        <div class="reader-shell">
+          {#if !app.reviewSession && !app.focusMode && (app.openTabs.length > 1 || app.splitId)}
+            <ReaderTabs />
+          {/if}
+          {#if app.splitId && !app.reviewSession}
+            <div class="reader-split">
+              <div class="split-pane">
+                {#key app.readId}
+                  <ReadView id={app.readId} />
+                {/key}
+              </div>
+              <div class="split-pane secondary">
+                {#key app.splitId}
+                  <ReadView id={app.splitId} secondary />
+                {/key}
+              </div>
+            </div>
+          {:else}
+            {#key app.readId}
+              <ReadView id={app.readId} />
+            {/key}
+          {/if}
+        </div>
       {:else if app.view === "today"}
         <TodayView />
       {:else if app.view === "graph"}
         {#await loadGraphView() then View}<View />{/await}
+      {:else if app.view === "highlights"}
+        {#await loadHighlightsView() then View}<View />{/await}
       {:else if app.view === "review"}
         <ReviewView />
       {:else if app.view === "settings"}
@@ -589,6 +656,30 @@
       var(--glow),
       transparent 70%
     );
+  }
+  .reader-shell {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .reader-split {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .split-pane {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .split-pane.secondary {
+    border-left: 1px solid var(--border-strong);
   }
 
   .drag-veil {

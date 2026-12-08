@@ -14,12 +14,16 @@ pub mod lock;
 pub mod markdown;
 pub mod models;
 pub mod query;
+pub mod react;
+pub mod readability;
 pub mod reserved;
 pub mod rewrite;
 pub mod store;
 pub mod time;
 pub mod vault;
 
-pub use builtin::{SCRIPT_HOSTS, STYLE_HOSTS, import_key, kroki_url, page_storage_value};
+pub use builtin::{
+    Highlight, SCRIPT_HOSTS, STYLE_HOSTS, VaultHighlight, import_key, kroki_url, page_storage_value,
+};
 pub use extension::{Caller, Ctx, Event, Extension, OpResult, Operation, Registry, events};
 pub use host::Host;

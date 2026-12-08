@@ -28,6 +28,8 @@
     openPathView,
     openSettings,
     readerActions,
+    closeSplit,
+    swapSplit,
   } from "../lib/state.svelte";
   import { pathGrowth, wasCelebrated, markCelebrated } from "../lib/grove";
   import { celebrate } from "../lib/celebrate";
@@ -48,19 +50,19 @@
   import { reducedMotion } from "../lib/motion";
   import { loadHtmlEditor } from "../lib/lazy";
   import HistoryPanel from "./HistoryPanel.svelte";
-  import { exportPageFile } from "../lib/exports";
+  import { exportPageFile, exportPrintablePageFile } from "../lib/exports";
   import { ICON_CHOICES, tagColor } from "../lib/appearance";
   import ProposalPanel from "./ProposalPanel.svelte";
   import ShareMenu from "./ShareMenu.svelte";
   import FindBar from "./FindBar.svelte";
-  import { prefs, setPref, READER_ZOOMS } from "../lib/prefs.svelte";
+  import { prefs, setPref, READER_ZOOMS, getScrollBookmark, saveScrollBookmark } from "../lib/prefs.svelte";
   import DropdownMenu, { type DropdownMenuItem } from "./DropdownMenu.svelte";
   import { loadEditors, currentEditor } from "../lib/editors.svelte";
   // Single source of truth for the page storage shim, shared with the Rust
   // reader via `include_str!` in `desktop/src/protocol.rs`.
   import storageShimJs from "../../desktop/src/storage_shim.js?raw";
 
-  let { id }: { id: string } = $props();
+  let { id, secondary = false }: { id: string; secondary?: boolean } = $props();
 
   // `localStorage` and `window.storage` are supported by the reader's shim, so
   // they no longer indicate a Claude-only page; `window.claude` still does.
@@ -216,7 +218,7 @@
     if (page && page.meta.id === id) {
       storage = state;
       // The palette offers "Reset page data" for the open page from this count.
-      app.readStorageKeys = storageCount(state);
+      if (!secondary) app.readStorageKeys = storageCount(state);
     }
   }
 
@@ -331,6 +333,35 @@
       else if (d.action === "close") closeFind();
       return;
     }
+    if (data?.type === "herbarium:scroll-state") {
+      const d = data as { progress?: unknown; scrollY?: unknown; activeHeading?: unknown };
+      const progress =
+        typeof d.progress === "number" && Number.isFinite(d.progress)
+          ? Math.min(1, Math.max(0, d.progress))
+          : 0;
+      const scrollY =
+        typeof d.scrollY === "number" && Number.isFinite(d.scrollY)
+          ? Math.max(0, d.scrollY)
+          : 0;
+      const heading =
+        typeof d.activeHeading === "number" && Number.isInteger(d.activeHeading)
+          ? d.activeHeading
+          : -1;
+      scrollProgress = progress;
+      activeHeading = heading;
+      const pageId = p.meta.id;
+      clearTimeout(scrollSaveTimer);
+      scrollSaveTimer = setTimeout(() => {
+        saveScrollBookmark(pageId, progress, scrollY);
+      }, 300);
+      return;
+    }
+    if (data?.type === "herbarium:print-request") {
+      if (!editing && !pageGone) {
+        void exportPrintablePageFile(p.meta, !quizMode);
+      }
+      return;
+    }
     if (!data || data.type !== "herbarium:storage") return;
     const changes = sanitizeChanges(data.changes);
     if (changes.length > 0) enqueueStorage(p.meta.id, changes);
@@ -438,12 +469,15 @@
     frameReady = false;
     findTotal = 0;
     findCurrent = 0;
+    scrollProgress = 0;
+    activeHeading = -1;
+    clearTimeout(scrollSaveTimer);
     try {
       await flushStorage();
       const loaded = await api.getPage(id);
       page = loaded;
       storage = EMPTY_STORAGE;
-      app.readStorageKeys = 0;
+      if (!secondary) app.readStorageKeys = 0;
       void api
         .getStorage(id)
         .then((state) => applyStorageState(id, state))
@@ -456,7 +490,7 @@
       source = loaded.html;
       syncDraft(loaded.meta);
       reloadFrame();
-      if (app.reviewSession) {
+      if (!secondary && app.reviewSession) {
         // Label the grade buttons with what each one would schedule now.
         void api
           .previewReview(id)
@@ -488,6 +522,13 @@
     clearTimeout(frameTimer);
     frameReady = true;
     sendToFrame({ type: "herbarium:zoom", zoom: prefs.readerZoom });
+    sendThemeAdapt();
+    if (page) {
+      const bm = getScrollBookmark(page.meta.id);
+      if (bm && (bm.progress > 0.02 || bm.scrollY > 40)) {
+        sendToFrame({ type: "herbarium:scroll-restore", progress: bm.progress, scrollY: bm.scrollY });
+      }
+    }
     selection = null;
     sendHighlights();
     if (findOpen && findQuery.trim()) {
@@ -515,7 +556,15 @@
   function sendHighlights() {
     sendToFrame({
       type: "herbarium:highlights",
-      items: highlights.map((h) => ({ id: h.id, quote: h.quote, prefix: h.prefix, suffix: h.suffix, color: h.color })),
+      quiz: quizMode,
+      items: highlights.map((h) => ({
+        id: h.id,
+        quote: h.quote,
+        prefix: h.prefix,
+        suffix: h.suffix,
+        color: h.color,
+        recall: !!h.recall,
+      })),
     });
   }
 
@@ -530,7 +579,7 @@
     const relY = sel.rect.y * zoom;
     const relBottom = (sel.rect.y + sel.rect.h) * zoom;
     const rawLeft = box.left + (sel.rect.x + sel.rect.w / 2) * zoom;
-    const halfToolbar = 104;
+    const halfToolbar = 148;
     const minLeft = Math.min(box.left + halfToolbar, box.left + box.width / 2);
     const maxLeft = Math.max(box.right - halfToolbar, box.left + box.width / 2);
     const clampedLeft = Math.min(Math.max(minLeft, rawLeft), maxLeft);
@@ -559,7 +608,7 @@
     sendHighlights();
   }
 
-  async function highlightSelection(color: HighlightColor, withNote = false) {
+  async function highlightSelection(color: HighlightColor, withNote = false, recall = false) {
     const p = page;
     const sel = selection;
     if (!p || !sel || pageGone) return;
@@ -570,9 +619,20 @@
         prefix: sel.prefix ?? "",
         suffix: sel.suffix ?? "",
         color,
+        recall,
       });
       adoptHighlights(out.page);
       if (withNote) focusHighlight(out.highlight.id);
+    } catch (e) {
+      toast(`${t("hl.failed")}: ${errorMessage(e)}`, "error");
+    }
+  }
+
+  async function toggleHighlightRecall(h: Highlight) {
+    const p = page;
+    if (!p) return;
+    try {
+      adoptHighlights((await api.updateHighlight(p.meta.id, h.id, { recall: !h.recall })).page);
     } catch (e) {
       toast(`${t("hl.failed")}: ${errorMessage(e)}`, "error");
     }
@@ -612,10 +672,14 @@
   /** Show a highlight's note in the details panel and the passage in the page. */
   function focusHighlight(id: string) {
     focusedHighlight = id;
-    if (app.focusMode) app.focusMode = false;
-    app.inspectorOpen = true;
+    if (!secondary) {
+      if (app.focusMode) app.focusMode = false;
+      app.inspectorOpen = true;
+    }
     sendToFrame({ type: "herbarium:highlight-scroll", id });
-    setTimeout(() => document.getElementById(`hl-note-${id}`)?.focus(), 50);
+    if (!secondary) {
+      setTimeout(() => document.getElementById(`hl-note-${id}`)?.focus(), 50);
+    }
   }
 
   /* ----------------------------------------------------------- find in page */
@@ -703,6 +767,10 @@
 
   /** Headings the page reported through the reader bridge. */
   let toc = $state<Heading[]>([]);
+  let scrollProgress = $state(0);
+  let activeHeading = $state(-1);
+  let scrollSaveTimer: ReturnType<typeof setTimeout> | undefined;
+  const darkAdaptActive = $derived(app.theme === "dark" && prefs.readerDarkAdapt);
 
   /** The page controls what it reports: keep only well-formed, bounded entries. */
   function sanitizeHeadings(items: unknown): Heading[] {
@@ -728,6 +796,21 @@
     servedFrame?.contentWindow?.postMessage(message, "*");
   }
 
+  function sendThemeAdapt() {
+    sendToFrame({
+      type: "herbarium:theme-adapt",
+      dark: app.theme === "dark" && prefs.readerDarkAdapt,
+      width: prefs.readerWidth,
+    });
+  }
+
+  $effect(() => {
+    const dark = app.theme === "dark" && prefs.readerDarkAdapt;
+    const width = prefs.readerWidth;
+    if (!frameReady || editing) return;
+    sendToFrame({ type: "herbarium:theme-adapt", dark, width });
+  });
+
   function setZoom(zoom: number) {
     setPref("readerZoom", zoom);
     sendToFrame({ type: "herbarium:zoom", zoom });
@@ -751,12 +834,30 @@
         shortcut: "F",
         onclick: () => (app.focusMode = !app.focusMode),
       },
+      {
+        label: t("read.view.darkAdapt"),
+        checked: prefs.readerDarkAdapt,
+        onclick: () => setPref("readerDarkAdapt", !prefs.readerDarkAdapt),
+      },
+    ];
+    if (!secondary && toc.length > 0) {
+      items.push({
+        label: t("read.view.tocPanel"),
+        checked: prefs.readerTocOpen,
+        onclick: () => setPref("readerTocOpen", !prefs.readerTocOpen),
+      });
+    }
+    items.push(
+      { divider: true },
+      { label: t("read.view.widthFull"), checked: prefs.readerWidth === "full", onclick: () => setPref("readerWidth", "full") },
+      { label: t("read.view.widthWide"), checked: prefs.readerWidth === "wide", onclick: () => setPref("readerWidth", "wide") },
+      { label: t("read.view.widthNarrow"), checked: prefs.readerWidth === "narrow", onclick: () => setPref("readerWidth", "narrow") },
       { divider: true },
       { header: true, label: t("read.view.zoom", { percent: Math.round(prefs.readerZoom * 100) }) },
       { label: t("read.view.zoomIn"), shortcut: `${modKey("=")}`, onclick: () => stepZoom(1) },
       { label: t("read.view.zoomOut"), shortcut: `${modKey("-")}`, onclick: () => stepZoom(-1) },
       { label: t("read.view.zoomReset"), shortcut: `${modKey("0")}`, onclick: () => setZoom(1) },
-    ];
+    );
     if (toc.length > 0) {
       items.push({ divider: true }, { header: true, label: t("read.view.contents") });
       for (const h of toc) {
@@ -771,23 +872,33 @@
 
   /** The page's less frequent actions, so the toolbar keeps room for its labels. */
   const moreItems = $derived.by((): DropdownMenuItem[] => {
-    if (!page) return [];
-    const items: DropdownMenuItem[] = [
-      {
+    const p = page;
+    if (!p) return [];
+    const items: DropdownMenuItem[] = [];
+    if (!secondary) {
+      items.push({
         label: t("history.title"),
         icon: "refresh-cw",
         checked: app.historyOpen,
         disabled: pageGone,
         onclick: () => (app.historyOpen = !app.historyOpen),
+      });
+    }
+    items.push(
+      {
+        label: t("read.exportPrintable"),
+        icon: "printer",
+        disabled: pageGone,
+        onclick: () => void exportPrintablePageFile(p.meta, true),
       },
       {
         label: t("read.netMenu"),
-        icon: page.meta.allowCdn ? "wifi" : "wifi-off",
-        checked: page.meta.allowCdn,
+        icon: p.meta.allowCdn ? "wifi" : "wifi-off",
+        checked: p.meta.allowCdn,
         disabled: pageGone,
         onclick: () => void toggleNetwork(),
       },
-    ];
+    );
     if (hasStorageData) {
       items.push(
         { divider: true },
@@ -807,6 +918,14 @@
         e.preventDefault();
         e.stopPropagation();
         openFind();
+      }
+      return;
+    }
+    if (mod && !e.altKey && !e.repeat && e.key.toLowerCase() === "p") {
+      if (!editing && !pageGone) {
+        e.preventDefault();
+        e.stopPropagation();
+        void exportPrintablePageFile(page.meta, !quizMode);
       }
       return;
     }
@@ -945,6 +1064,8 @@
 
   /** Answers the page marks with `data-herbarium-recall`, hidden in quiz mode. */
   const recallCount = $derived(page ? (page.html.match(/\bdata-herbarium-recall\b/gi) ?? []).length : 0);
+  const clozeCount = $derived(highlights.filter((h) => h.recall).length);
+  const totalRecallCount = $derived(recallCount + clozeCount);
   /** Quiz mode hides those answers until revealed; review sessions start in it. */
   let quizMode = $state(app.reviewSession);
   let openingExternal = $state(false);
@@ -977,8 +1098,12 @@
   }
 
   function toggleQuizMode() {
-    reloadFrame(false);
     quizMode = !quizMode;
+    if (recallCount > 0) {
+      reloadFrame(false);
+    } else {
+      sendHighlights();
+    }
   }
 
   function discardSource() {
@@ -1373,7 +1498,8 @@
     pageGone = true;
     if (clean) {
       toast(t("read.deletedOnDiskClean"), "info");
-      void goView(app.view);
+      if (secondary) closeSplit();
+      else void goView(app.view);
     } else {
       toast(t("read.deletedOnDisk"), "error");
     }
@@ -1604,12 +1730,15 @@
   }
 
   onMount(() => {
+    if (secondary) quizMode = false;
     void load();
-    app.historyOpen = false;
+    if (!secondary) app.historyOpen = false;
     window.addEventListener("focus", onFocus);
     window.addEventListener("resize", onWindowResize);
-    window.addEventListener("keydown", onViewKey, true);
-    window.addEventListener("keydown", onSessionKey, true);
+    if (!secondary) {
+      window.addEventListener("keydown", onViewKey, true);
+      window.addEventListener("keydown", onSessionKey, true);
+    }
     window.addEventListener("message", onStorageMessage);
     window.addEventListener("pagehide", onPageHide);
     // Nothing leaves this page (navigation, close, delete) without flushing the
@@ -1620,16 +1749,20 @@
       return confirmDiscardUnsaved();
     });
     const openFindAction = () => openFind();
-    readerActions.resetStorage = resetStorage;
-    readerActions.openFind = openFindAction;
+    if (!secondary) {
+      readerActions.resetStorage = resetStorage;
+      readerActions.openFind = openFindAction;
+    }
     return () => {
-      if (readerActions.resetStorage === resetStorage) delete readerActions.resetStorage;
-      if (readerActions.openFind === openFindAction) delete readerActions.openFind;
-      app.readStorageKeys = 0;
+      if (!secondary) {
+        if (readerActions.resetStorage === resetStorage) delete readerActions.resetStorage;
+        if (readerActions.openFind === openFindAction) delete readerActions.openFind;
+        app.readStorageKeys = 0;
+        window.removeEventListener("keydown", onViewKey, true);
+        window.removeEventListener("keydown", onSessionKey, true);
+      }
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("resize", onWindowResize);
-      window.removeEventListener("keydown", onViewKey, true);
-      window.removeEventListener("keydown", onSessionKey, true);
       window.removeEventListener("message", onStorageMessage);
       window.removeEventListener("pagehide", onPageHide);
     };
@@ -1641,21 +1774,43 @@
     clearTimeout(pulseTimer);
     clearTimeout(draftTimer);
     clearTimeout(findTimer);
+    clearTimeout(scrollSaveTimer);
     void flushStorage();
     unregisterGuard?.();
   });
 </script>
 
-<div class="read" class:focus={app.focusMode}>
+<div class="read" class:focus={app.focusMode} class:secondary>
   <header class="bar">
-    <button
-      class="btn btn-ghost btn-icon"
-      onclick={back}
-      title={t("read.back")}
-      aria-label={t("read.backLabel")}
-    >
-      <Icon name="arrow-left" size={16} />
-    </button>
+    {#if secondary}
+      <div class="split-controls">
+        <button
+          class="btn btn-ghost btn-icon"
+          onclick={() => void swapSplit()}
+          title={t("tabs.swapSplit")}
+          aria-label={t("tabs.swapSplit")}
+        >
+          <Icon name="arrow-up-down" size={15} />
+        </button>
+        <button
+          class="btn btn-ghost btn-icon"
+          onclick={() => void closeSplit()}
+          title={t("tabs.closeSplit")}
+          aria-label={t("tabs.closeSplit")}
+        >
+          <Icon name="x" size={15} />
+        </button>
+      </div>
+    {:else}
+      <button
+        class="btn btn-ghost btn-icon"
+        onclick={back}
+        title={t("read.back")}
+        aria-label={t("read.backLabel")}
+      >
+        <Icon name="arrow-left" size={16} />
+      </button>
+    {/if}
 
     {#if page}
       <div class="identity">
@@ -1711,7 +1866,7 @@
           {#snippet trigger({ open, toggle })}
             <button
               class="btn btn-sm details-btn tb-btn"
-              class:active={open || app.focusMode || prefs.readerZoom !== 1}
+              class:active={open || app.focusMode || prefs.readerZoom !== 1 || prefs.readerDarkAdapt || prefs.readerWidth !== "full" || (!secondary && prefs.readerTocOpen && toc.length > 0)}
               aria-expanded={open}
               aria-haspopup="menu"
               onclick={toggle}
@@ -1737,24 +1892,26 @@
           <span class="btn-lbl">{t("read.edit")}</span>
           {#if sourceDirty}<span class="dirty-dot" aria-hidden="true"></span>{/if}
         </button>
-        <button
-          class="btn btn-sm details-btn tb-btn"
-          class:active={app.inspectorOpen && !app.focusMode}
-          aria-pressed={app.inspectorOpen && !app.focusMode}
-          onclick={toggleInspector}
-          title={`${t("read.details")} · ${shortcutHint("inspector")}`}
-        >
-          <Icon name="info" size={14} />
-          <span class="btn-lbl">{t("read.details")}</span>
-          {#if dirty}<span class="dirty-dot" aria-hidden="true"></span>{/if}
-        </button>
-        {#if recallCount > 0}
+        {#if !secondary}
+          <button
+            class="btn btn-sm details-btn tb-btn"
+            class:active={app.inspectorOpen && !app.focusMode}
+            aria-pressed={app.inspectorOpen && !app.focusMode}
+            onclick={toggleInspector}
+            title={`${t("read.details")} · ${shortcutHint("inspector")}`}
+          >
+            <Icon name="info" size={14} />
+            <span class="btn-lbl">{t("read.details")}</span>
+            {#if dirty}<span class="dirty-dot" aria-hidden="true"></span>{/if}
+          </button>
+        {/if}
+        {#if totalRecallCount > 0}
           <button
             class="btn btn-sm details-btn tb-btn quiz-btn"
             class:active={quizMode}
             aria-pressed={quizMode}
             onclick={toggleQuizMode}
-            title={t("read.quizHint", { count: recallCount })}
+            title={t("read.quizHint", { count: totalRecallCount })}
           >
             <Icon name="circle-check" size={14} />
             <span class="btn-lbl">{t("read.quiz")}</span>
@@ -1768,7 +1925,7 @@
           {#snippet trigger({ open, toggle })}
             <button
               class="btn btn-sm details-btn more"
-              class:active={open || app.historyOpen}
+              class:active={open || (!secondary && app.historyOpen)}
               aria-expanded={open}
               aria-haspopup="menu"
               aria-label={t("read.more")}
@@ -1789,7 +1946,7 @@
         <strong>{t("read.openFailed")}</strong>
         <p class="muted">{error}</p>
         <div class="err-actions">
-          <button class="btn btn-sm" onclick={back}>{t("common.back")}</button>
+          <button class="btn btn-sm" onclick={() => (secondary ? void closeSplit() : back())}>{t("common.back")}</button>
           <button class="btn btn-sm btn-primary" onclick={load}>{t("boot.retry")}</button>
         </div>
       </div>
@@ -1799,11 +1956,11 @@
       <div class="banner danger" role="status">
         <Icon name="info" size={14} />
         <span>{t("read.deletedOnDisk")}</span>
-        <button class="btn btn-xs" onclick={back}>{t("common.back")}</button>
+        <button class="btn btn-xs" onclick={() => (secondary ? void closeSplit() : back())}>{t("common.back")}</button>
       </div>
     {/if}
 
-    {#if currentPath && !app.reviewSession}
+    {#if !secondary && currentPath && !app.reviewSession}
       <div class="path-bar">
         {#if barGrowth}
           <span class="bar-tree" bind:this={barTree}>
@@ -1852,13 +2009,20 @@
       {/if}
     {/if}
 
-    {#if app.reviewSession && highlights.length > 0}
+    {#if !secondary && app.reviewSession && highlights.length > 0}
       <details class="hl-strip">
         <summary>{t("hl.yours", { count: highlights.length })}</summary>
         <ul>
           {#each highlights as h (h.id)}
             <li>
-              <button class="hl-quote" data-hl={h.color} onclick={() => focusHighlight(h.id)}>“{h.quote}”</button>
+              {#if quizMode && h.recall}
+                <button class="hl-cloze-pill" onclick={() => focusHighlight(h.id)}>
+                  <Icon name="eye-slash" size={12} />
+                  <span>{t("read.hl.clozeHidden")}</span>
+                </button>
+              {:else}
+                <button class="hl-quote" data-hl={h.color} onclick={() => focusHighlight(h.id)}>“{h.quote}”</button>
+              {/if}
               {#if h.note}<span class="hl-note-text">{h.note}</span>{/if}
             </li>
           {/each}
@@ -1866,7 +2030,7 @@
       </details>
     {/if}
 
-    {#if pendingProposal && !app.proposalOpen}
+    {#if !secondary && pendingProposal && !app.proposalOpen}
       <div class="banner proposal" role="status">
         <Icon name="file-text" size={14} />
         <div class="banner-text">
@@ -1898,7 +2062,7 @@
       </div>
     {/if}
 
-    {#if app.reviewSession}
+    {#if !secondary && app.reviewSession}
       <div class="review-bar session-bar" data-flash={pressed && pressed !== "skip" ? pressed : undefined}>
         <span class="rb-label eyebrow" title={t("read.session.active")}>
           <Icon name="calendar-clock" size={12} />{t("read.session.active")}
@@ -1948,7 +2112,7 @@
           <kbd class="kbd">Esc</kbd><span class="lbl">{t("read.session.exit")}</span>
         </button>
       </div>
-    {:else if !app.focusMode}
+    {:else if !secondary && !app.focusMode}
       <div class="review-bar" class:pulse>
         {#if page.meta.nextReview}
           <button
@@ -1990,7 +2154,37 @@
       </div>
     {/if}
 
-    <div class="content" class:leaving class:enter={app.reviewSession && handled > 0}>
+    <div class="content" class:leaving={!secondary && leaving} class:enter={!secondary && app.reviewSession && handled > 0}>
+      {#if !secondary && !editing && !app.focusMode && prefs.readerTocOpen && toc.length > 0}
+        <aside class="toc-panel" aria-label={t("read.toc.title")}>
+          <div class="toc-head">
+            <span class="eyebrow">{t("read.toc.title")}</span>
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon toc-close"
+              onclick={() => setPref("readerTocOpen", false)}
+              title={t("read.toc.close")}
+              aria-label={t("read.toc.close")}
+            >
+              <Icon name="x" size={13} />
+            </button>
+          </div>
+          <nav class="toc-list">
+            {#each toc as h (h.index)}
+              <button
+                type="button"
+                class="toc-item"
+                class:active={activeHeading === h.index}
+                data-level={h.level}
+                title={h.text}
+                onclick={() => sendToFrame({ type: "herbarium:goto", index: h.index })}
+              >
+                <span class="toc-label">{h.text}</span>
+              </button>
+            {/each}
+          </nav>
+        </aside>
+      {/if}
       <div class="frame-wrap">
         {#if claudeDependent}
           <div class="notice">
@@ -2061,7 +2255,13 @@
           </div>
         {:else}
         <div class="frame-holder">
-          {#if app.focusMode}
+          <div
+            class="read-progress"
+            class:visible={scrollProgress > 0.01}
+            style:transform={`scaleX(${scrollProgress})`}
+            aria-hidden="true"
+          ></div>
+          {#if !secondary && app.focusMode}
             <button
               type="button"
               class="focus-exit"
@@ -2095,6 +2295,7 @@
           {/if}
           <iframe
             class:ready={frameReady}
+            class:dark-canvas={darkAdaptActive}
             title={t("read.preview")}
             src={`herbarium://page/${encodeURIComponent(page.meta.id)}?v=${previewNonce}${quizMode && recallCount > 0 ? "&recall=1" : ""}`}
             sandbox="allow-scripts allow-popups"
@@ -2105,7 +2306,7 @@
         {/if}
       </div>
 
-      {#if app.inspectorOpen && !app.focusMode}
+      {#if !secondary && app.inspectorOpen && !app.focusMode}
         <aside class="inspector" aria-label={t("insp.label")}>
           <section class="insp-section">
             <h2 class="eyebrow">{t("read.details")}</h2>
@@ -2306,9 +2507,22 @@
                           ></button>
                         {/each}
                       </span>
-                      <button class="btn btn-ghost btn-icon hl-remove" title={t("hl.remove")} aria-label={t("hl.remove")} onclick={() => void removeHighlight(h.id)}>
-                        <Icon name="x" size={12} />
-                      </button>
+                      <span class="hl-head-actions">
+                        <button
+                          type="button"
+                          class="btn btn-ghost btn-icon hl-cloze-toggle"
+                          class:active={!!h.recall}
+                          aria-pressed={!!h.recall}
+                          title={h.recall ? t("read.hl.clozeOn") : t("read.hl.clozeOff")}
+                          aria-label={h.recall ? t("read.hl.clozeOn") : t("read.hl.clozeOff")}
+                          onclick={() => void toggleHighlightRecall(h)}
+                        >
+                          <Icon name="eye-slash" size={12} />
+                        </button>
+                        <button class="btn btn-ghost btn-icon hl-remove" title={t("hl.remove")} aria-label={t("hl.remove")} onclick={() => void removeHighlight(h.id)}>
+                          <Icon name="x" size={12} />
+                        </button>
+                      </span>
                     </div>
                     <button class="hl-quote" data-hl={h.color} onclick={() => focusHighlight(h.id)}>“{h.quote}”</button>
                     {#if frameReady && !anchored.has(h.id)}
@@ -2421,7 +2635,7 @@
       {/if}
     </div>
 
-    {#if app.historyOpen}
+    {#if !secondary && app.historyOpen}
       <HistoryPanel
         pageId={page.meta.id}
         currentHtml={page.html}
@@ -2430,7 +2644,7 @@
       />
     {/if}
 
-    {#if app.proposalOpen && pendingProposal}
+    {#if !secondary && app.proposalOpen && pendingProposal}
       <ProposalPanel
         pageId={page.meta.id}
         currentHtml={page.html}
@@ -2455,6 +2669,16 @@
     <button class="hl-note-btn" onmousedown={(e) => e.preventDefault()} onclick={() => void highlightSelection("yellow", true)}>
       {t("hl.addNote")}
     </button>
+    <button
+      type="button"
+      class="hl-cloze"
+      title={t("read.hl.clozeTip")}
+      onmousedown={(e) => e.preventDefault()}
+      onclick={() => void highlightSelection("yellow", false, true)}
+    >
+      <Icon name="eye-slash" size={13} />
+      <span>{t("read.hl.cloze")}</span>
+    </button>
   </div>
 {/if}
 
@@ -2477,6 +2701,18 @@
     background: var(--surface);
     z-index: 5;
     flex: none;
+  }
+
+  .split-controls {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: none;
+  }
+
+  .read.secondary .bar {
+    padding: 6px 12px;
+    min-height: 46px;
   }
 
   .read.focus .bar {
@@ -2964,6 +3200,105 @@
     flex-direction: column;
   }
 
+  .toc-panel {
+    width: 220px;
+    flex: none;
+    border-right: 1px solid var(--border);
+    background: var(--raised);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .toc-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 10px 10px 14px;
+    background: var(--raised);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .toc-close {
+    width: 24px;
+    height: 24px;
+  }
+
+  .toc-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 8px 6px 16px;
+  }
+
+  .toc-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 5px 10px 5px 12px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-soft);
+    font: inherit;
+    font-size: var(--fs-xs);
+    line-height: 1.35;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
+  }
+
+  .toc-item[data-level="1"] {
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .toc-item[data-level="2"] {
+    padding-left: 22px;
+  }
+
+  .toc-item[data-level="3"] {
+    padding-left: 32px;
+    font-size: var(--fs-2xs);
+    color: var(--muted);
+  }
+
+  .toc-item:hover {
+    background: var(--sunken);
+    color: var(--text);
+  }
+
+  .toc-item.active {
+    background: var(--leaf-soft);
+    color: var(--leaf);
+    font-weight: 500;
+  }
+
+  .toc-item.active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 5px;
+    bottom: 5px;
+    width: 2.5px;
+    border-radius: 2px;
+    background: var(--leaf);
+  }
+
+  .toc-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .notice {
     display: flex;
     align-items: center;
@@ -2980,6 +3315,26 @@
     position: relative;
     flex: 1;
     min-height: 0;
+  }
+
+  .read-progress {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--leaf);
+    transform-origin: left center;
+    z-index: 20;
+    pointer-events: none;
+    opacity: 0;
+    transition:
+      transform 120ms linear,
+      opacity var(--t-fast) var(--ease-out);
+  }
+
+  .read-progress.visible {
+    opacity: 1;
   }
 
   .focus-exit {
@@ -3048,6 +3403,10 @@
 
   iframe.ready {
     opacity: 1;
+  }
+
+  iframe.dark-canvas {
+    background: #171716;
   }
 
   .split {
@@ -3531,9 +3890,43 @@
     resize: vertical;
   }
 
+  .hl-head-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .hl-cloze-toggle,
   .hl-remove {
     width: 22px;
     height: 22px;
+  }
+
+  .hl-cloze-toggle.active {
+    color: var(--leaf);
+    background: var(--leaf-soft);
+  }
+
+  .hl-cloze-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border: 1px dashed var(--border-strong);
+    border-radius: 999px;
+    background: var(--sunken);
+    color: var(--muted);
+    font: inherit;
+    font-size: var(--fs-xs);
+    cursor: pointer;
+    transition:
+      color var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out);
+  }
+
+  .hl-cloze-pill:hover {
+    color: var(--text);
+    border-color: var(--border-hover);
   }
 
   .hl-strip {
@@ -3588,6 +3981,28 @@
     color: var(--text);
     font-size: var(--fs-xs);
     cursor: pointer;
+  }
+
+  .hl-cloze {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--sunken);
+    color: var(--text);
+    font-size: var(--fs-xs);
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      background var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
+  }
+
+  .hl-cloze:hover {
+    background: var(--leaf-soft);
+    color: var(--leaf);
   }
 
   .links-head {

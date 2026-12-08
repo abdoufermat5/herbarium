@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from "svelte";
   import { app, goView, openInPath, openPlantPath } from "../lib/state.svelte";
+  import { exportPrintablePathFile } from "../lib/exports";
   import { pathGrowth, wasCelebrated, markCelebrated } from "../lib/grove";
   import { celebrate } from "../lib/celebrate";
   import { treeStage } from "../lib/tree";
@@ -139,6 +140,10 @@
             <button class="btn" onclick={() => openPlantPath({ pathId: path.id })}>
               <Icon name="list-checks" size={14} />
               {t("paths.view.addPages")}
+            </button>
+            <button class="btn" onclick={() => void exportPrintablePathFile({ id: path.id, name: path.name }, true)}>
+              <Icon name="printer" size={14} />
+              {t("path.exportBooklet")}
             </button>
           </div>
         {/if}

@@ -1,5 +1,6 @@
 mod ai;
 mod ai_import;
+mod ask;
 mod browsers;
 mod capture;
 pub mod cli;
@@ -8,6 +9,8 @@ mod config;
 mod editors;
 mod events;
 mod export;
+mod git_sync;
+mod lan_review;
 mod locate;
 pub mod logging;
 mod native_host;
@@ -248,6 +251,21 @@ pub fn run() {
             commands::set_github,
             commands::publish_page,
             commands::copy_rich,
+            commands::ask_vault,
+            commands::cancel_ask_vault,
+            commands::synthesize_vault_page,
+            commands::import_url,
+            commands::check_url_duplicates,
+            commands::write_export_file,
+            commands::export_printable_page,
+            commands::export_printable_path,
+            commands::git_sync_status,
+            commands::git_sync_init,
+            commands::git_sync_remote,
+            commands::git_sync_now,
+            commands::mobile_review_status,
+            commands::mobile_review_start,
+            commands::mobile_review_stop,
             commands::invoke_op,
             commands::list_editors,
             commands::open_in_editor,

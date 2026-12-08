@@ -23,6 +23,7 @@
   import type { IconName } from "../../lib/icons";
   import Icon from "../../lib/Icon.svelte";
   import OrganizeFlow, { type OrganizeStep } from "./OrganizeFlow.svelte";
+  import AskVaultFlow from "./AskVaultFlow.svelte";
 
   /* The one place for everything AI: what it offers follows what is on
      screen (the page being read, and the library), so no feature needs a
@@ -30,7 +31,7 @@
 
   let { start }: { start: AiStart } = $props();
 
-  type View = "home" | "translate" | "remixing" | "organize";
+  type View = "home" | "translate" | "remixing" | "organize" | "ask";
   interface Action {
     key: string;
     group: "page" | "library";
@@ -53,8 +54,10 @@
   const LANGUAGES = ["en", "fr", "es", "de", "it", "pt", "ja", "zh"];
 
   // svelte-ignore state_referenced_locally
-  let view = $state<View>(start === "organize" ? "organize" : "home");
+  let view = $state<View>(start === "organize" ? "organize" : start === "ask" ? "ask" : "home");
   let q = $state("");
+  let askBusy = $state(false);
+  let askSeed = $state("");
   let active = $state(-1);
   let error = $state<string | null>(null);
   let settings = $state<AiSettings | null>(cached?.settings ?? null);
@@ -95,7 +98,11 @@
         ? t("ai.needsUrl")
         : t("remix.needsKey", { provider: provider?.label ?? "" }),
   );
-  const busy = $derived(view === "remixing" || (view === "organize" && (organizeStep === "working" || organizeStep === "applying")));
+  const busy = $derived(
+    view === "remixing" ||
+    (view === "organize" && (organizeStep === "working" || organizeStep === "applying")) ||
+    (view === "ask" && askBusy),
+  );
   const elapsed = $derived(remixing ? Math.max(0, Math.round((now - started) / 1000)) : 0);
 
   /** Language names in the app's language, for the translate shortcuts. */
@@ -154,6 +161,15 @@
       });
     }
     list.push(
+      {
+        key: "ask-vault",
+        group: "library",
+        icon: "chat-text",
+        label: t("ai.ask.title"),
+        hint: note || t("ai.ask.desc"),
+        needsAi: true,
+        run: () => openAsk(q.trim()),
+      },
       {
         key: "organize-unsorted",
         group: "library",
@@ -252,6 +268,12 @@
     organizeAuto = auto;
     error = null;
     view = "organize";
+  }
+
+  function openAsk(seed = "") {
+    askSeed = seed;
+    error = null;
+    view = "ask";
   }
 
   async function remix(preset: RemixPreset, extra: string, label: string) {
@@ -365,9 +387,9 @@
 </script>
 
 <div class="overlay" role="presentation" onmousedown={(e) => e.target === e.currentTarget && !busy && close()}>
-  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="ai-title" class:wide={view === "organize"}>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="ai-title" class:wide={view === "organize" || view === "ask"}>
     <header class="head">
-      {#if view === "home"}
+      {#if view === "home" || view === "ask"}
         <span class="mark"><Icon name="sparkle" size={15} /></span>
       {:else}
         <button class="btn btn-ghost btn-icon" aria-label={t("common.back")} title={t("common.back")} onclick={back} disabled={busy}>
@@ -376,6 +398,7 @@
       {/if}
       <h2 id="ai-title" class="ellipsis">
         {#if view === "home"}{t("ai.panel")}
+        {:else if view === "ask"}{t("ai.ask.title")}
         {:else if view === "translate"}{t("remix.preset.translate")}
         {:else if view === "remixing"}{remixing?.label}
         {:else}{t("organize.title")}{/if}
@@ -384,6 +407,32 @@
         <span class="context ellipsis">{page.title || t("common.untitled")}</span>
       {/if}
       <span class="grow"></span>
+      {#if view === "home" || view === "ask"}
+        <div class="seg mode-tabs" role="tablist" aria-label={t("ai.panel")}>
+          <button
+            type="button"
+            role="tab"
+            class="mode-tab"
+            class:active={view === "home"}
+            aria-selected={view === "home"}
+            disabled={busy}
+            onclick={() => void back()}
+          >
+            {t("ai.tab.actions")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="mode-tab"
+            class:active={view === "ask"}
+            aria-selected={view === "ask"}
+            disabled={busy}
+            onclick={() => openAsk(q.trim())}
+          >
+            {t("ai.tab.askVault")}
+          </button>
+        </div>
+      {/if}
       <button class="btn btn-ghost btn-icon" aria-label={t("common.close")} title={t("common.close")} onclick={close} disabled={view === "organize" && organizeStep === "applying"}>
         <Icon name="x" size={15} />
       </button>
@@ -502,6 +551,13 @@
         <span class="muted small">{t("ai.reviewFirst")}</span>
         <button class="btn btn-sm" onclick={cancelRemix}>{t("common.cancel")}</button>
       </footer>
+    {:else if view === "ask"}
+      <AskVaultFlow
+        bind:busy={askBusy}
+        initialQuestion={askSeed}
+        {ready}
+        onClose={close}
+      />
     {:else}
       <OrganizeFlow
         bind:scope={organizeScope}
@@ -583,6 +639,40 @@
   }
   .grow {
     flex: 1;
+  }
+  .mode-tabs {
+    min-height: 28px;
+    padding: 2px;
+  }
+  .mode-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 24px;
+    padding: 0 10px;
+    border: none;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
+  }
+  .mode-tab:hover:not(:disabled) {
+    color: var(--text);
+  }
+  .mode-tab.active {
+    background: var(--surface);
+    color: var(--accent-strong);
+    box-shadow: var(--shadow-sm), 0 0 0 1px var(--border-strong);
+  }
+  .mode-tab:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 
   .ask {

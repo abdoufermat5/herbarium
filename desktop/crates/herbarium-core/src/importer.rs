@@ -138,6 +138,12 @@ fn page_html(kind: &str, body: &str, title: &str) -> Option<String> {
     if kind == "text/markdown" || kind == "markdown" || kind == "text/md" || kind == "document" {
         return Some(crate::markdown::markdown_page(title, body));
     }
+    if matches!(
+        kind.as_str(),
+        "application/vnd.ant.react" | "code/react" | "text/jsx" | "jsx" | "tsx" | "text/tsx"
+    ) {
+        return Some(crate::react::react_page(body, title));
+    }
     None
 }
 
@@ -586,7 +592,8 @@ mod tests {
                 { "uuid": "m2", "sender": "assistant", "created_at": "2025-01-02T10:01:00Z", "text": "", "content": [
                     { "type": "text", "text": "Here it is" },
                     { "type": "tool_use", "name": "artifacts", "input": { "id": "solar", "command": "create", "type": "text/html", "title": "Solar system", "content": PAGE } },
-                    { "type": "tool_use", "name": "artifacts", "input": { "id": "comp", "command": "create", "type": "application/vnd.ant.react", "content": "export default () => null" } }
+                    { "type": "tool_use", "name": "artifacts", "input": { "id": "comp", "command": "create", "type": "application/vnd.ant.react", "title": "Widget", "content": "export default () => <div>Hi</div>" } },
+                    { "type": "tool_use", "name": "artifacts", "input": { "id": "script", "command": "create", "type": "text/python", "content": "print('hi')" } }
                 ] },
                 { "uuid": "m3", "sender": "human", "created_at": "2025-01-02T10:02:00Z", "text": "Say Moon instead" },
                 { "uuid": "m4", "sender": "assistant", "created_at": "2025-01-02T10:03:00Z", "content": [
@@ -596,10 +603,13 @@ mod tests {
         }]);
         let scan = scan(&export.to_string()).unwrap();
         assert_eq!(scan.conversations, 1);
-        assert_eq!(scan.unsupported, 1, "the React component is not a page");
-        assert_eq!(scan.candidates.len(), 1);
-        let c = &scan.candidates[0];
-        assert_eq!(c.key, "claude:c1:solar");
+        assert_eq!(scan.unsupported, 1, "the Python script is not a page");
+        assert_eq!(scan.candidates.len(), 2);
+        let c = scan
+            .candidates
+            .iter()
+            .find(|c| c.key == "claude:c1:solar")
+            .unwrap();
         assert_eq!(c.title, "Solar system");
         assert!(c.html.contains("<p>Moon</p>"), "updates are applied");
         assert_eq!(
@@ -609,6 +619,15 @@ mod tests {
         assert_eq!(c.tool, "Claude");
         assert_eq!(c.url, "https://claude.ai/chat/c1");
         assert_eq!(c.created_at, 1735812060000);
+
+        let comp = scan
+            .candidates
+            .iter()
+            .find(|c| c.key == "claude:c1:comp")
+            .unwrap();
+        assert_eq!(comp.title, "Widget");
+        assert!(comp.html.contains("<title>Widget</title>"));
+        assert!(comp.html.contains("window.__HerbariumReact"));
     }
 
     #[test]
@@ -688,7 +707,7 @@ mod tests {
     }
 
     #[test]
-    fn claude_export_imports_mermaid_and_markdown_artifacts_while_skipping_react() {
+    fn claude_export_imports_mermaid_markdown_and_react_artifacts_while_skipping_unknown() {
         let export = json!([{
             "uuid": "c-mixed", "name": "Mixed chat", "created_at": "2025-01-02T10:00:00Z",
             "chat_messages": [
@@ -718,7 +737,14 @@ mod tests {
                             "type": "tool_use", "name": "artifacts",
                             "input": {
                                 "id": "react1", "command": "create", "type": "application/vnd.ant.react",
-                                "title": "React Component", "content": "export default function Button() { return null; }"
+                                "title": "React Component", "content": "export default function Button() { return <button>Click</button>; }"
+                            }
+                        },
+                        {
+                            "type": "tool_use", "name": "artifacts",
+                            "input": {
+                                "id": "bin1", "command": "create", "type": "application/octet-stream",
+                                "title": "Raw blob", "content": "00ff"
                             }
                         }
                     ]
@@ -728,11 +754,11 @@ mod tests {
 
         let scan = scan(&export.to_string()).unwrap();
         assert_eq!(scan.conversations, 1);
-        assert_eq!(scan.unsupported, 1, "the React component is skipped");
+        assert_eq!(scan.unsupported, 1, "unknown binary artifact is skipped");
         assert_eq!(
             scan.candidates.len(),
-            2,
-            "mermaid and markdown artifacts become candidates"
+            3,
+            "mermaid, markdown, and react artifacts become candidates"
         );
 
         let diag = scan
@@ -752,6 +778,16 @@ mod tests {
         assert_eq!(doc.title, "Setup Guide");
         assert!(doc.html.contains("<article class=\"markdown\">"));
         assert!(doc.html.contains("Setup</h1>"));
+
+        let react = scan
+            .candidates
+            .iter()
+            .find(|c| c.key == "claude:c-mixed:react1")
+            .unwrap();
+        assert_eq!(react.title, "React Component");
+        assert!(react.html.contains("<title>React Component</title>"));
+        assert!(react.html.contains("window.__HerbariumReact"));
+        assert!(react.html.contains("__h(\"button\""));
     }
 
     #[test]

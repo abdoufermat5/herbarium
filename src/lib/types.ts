@@ -184,6 +184,7 @@ export interface Highlight {
   suffix: string;
   color: HighlightColor;
   note?: string;
+  recall?: boolean;
   at: number;
 }
 
@@ -510,4 +511,72 @@ export interface AiModelList {
   models: AiModel[];
   /** The model "Automatic" uses now. */
   recommended: string | null;
+}
+
+export type ReaderWidth = "full" | "wide" | "narrow";
+
+export interface VaultHighlight {
+  pageId: string;
+  pageTitle: string;
+  folder: string | null;
+  tags: string[];
+  highlight: Highlight;
+}
+
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AskSource {
+  id: string;
+  title: string;
+  folder: string | null;
+  snippet: string;
+}
+
+export interface AskVaultResult {
+  answer: string;
+  sources: AskSource[];
+}
+
+export interface AskVaultDelta {
+  id: string;
+  delta: string;
+  chars: number;
+}
+
+export interface UrlDuplicate {
+  id: string;
+  title: string;
+  folder: string | null;
+  updatedAt: number;
+  matchKind: "url" | "title";
+  score: number;
+}
+
+export interface ImportUrlResult {
+  page: PageMeta;
+  replaced: boolean;
+  url: string;
+}
+
+export interface GitSyncStatus {
+  available: boolean;
+  initialized: boolean;
+  branch: string | null;
+  remote: string | null;
+  dirtyCount: number;
+  ahead: number;
+  behind: number;
+  lastCommit: string | null;
+  summary: string | null;
+}
+
+export interface MobileReviewStatus {
+  running: boolean;
+  url: string | null;
+  token: string | null;
+  qrSvg: string | null;
+  dueCount: number;
 }

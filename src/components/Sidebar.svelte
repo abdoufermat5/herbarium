@@ -27,6 +27,7 @@
     inFolder,
     movePages,
     openPage,
+    openSplit,
     openPathView,
     pendingFiles,
     refreshAll,
@@ -790,10 +791,16 @@
     void (async () => {
       await loadEditors();
       const editor = currentEditor();
+      const splitItem: DropdownMenuItem[] =
+        app.readId && app.readId !== page.id && !app.reviewSession
+          ? [{ id: "open-split", label: t("tabs.split"), icon: "columns", onclick: () => void openSplit(page.id) }]
+          : [];
       menu = {
         ...at,
         items: [
           { id: "open", label: t("common.open"), icon: "file-text", shortcut: shortcutHint("openItem"), onclick: () => void openPage(page.id) },
+          { id: "open-new-tab", label: t("tabs.newTab"), icon: "plus", onclick: () => void openPage(page.id, { newTab: true }) },
+          ...splitItem,
           {
             id: "editor",
             label: editor ? t("sidebar.openIn", { editor: editor.name }) : t("sidebar.noEditor"),
@@ -1065,7 +1072,7 @@
         draggable="true"
         onfocus={() => (focusedKey = row.key)}
         onkeydown={onTreeKey}
-        onclick={() => void openPage(row.id!)}
+        onclick={(e) => void openPage(row.id!, e.ctrlKey || e.metaKey ? { newTab: true } : undefined)}
         oncontextmenu={(e) => pageMenu(e, row)}
         ondragstart={(e) => onPageDragStart(e, row.id!)}
         ondragend={() => (dropTarget = null)}
@@ -1177,6 +1184,15 @@
       >
         <span class="nav-icon"><Icon name="hash" size={14} /></span>
         <span class="nav-label ellipsis">{t("sidebar.graph")}</span>
+      </button>
+      <button
+        class="nav-item"
+        class:active={!app.readId && app.view === "highlights"}
+        aria-current={!app.readId && app.view === "highlights" ? "page" : undefined}
+        onclick={() => void goView("highlights")}
+      >
+        <span class="nav-icon"><Icon name="highlighter" size={14} /></span>
+        <span class="nav-label ellipsis">{t("nav.highlights")}</span>
       </button>
     </nav>
 

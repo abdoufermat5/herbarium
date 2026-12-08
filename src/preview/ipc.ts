@@ -60,6 +60,11 @@ async function op(name: string, args: Record<string, unknown> = {}): Promise<unk
     case "network.configure":
     case "agents.configure":
       return args;
+    case "highlights.all": {
+      const res = await fetch("/__preview/op", { method: "POST", body: JSON.stringify({ name, args }) });
+      if (!res.ok) return [];
+      return JSON.parse(await res.text());
+    }
   }
   const res = await fetch("/__preview/op", { method: "POST", body: JSON.stringify({ name, args }) });
   const text = await res.text();
@@ -90,6 +95,28 @@ const desktop: Record<string, (args: Record<string, unknown>) => unknown> = {
     return { vendored: [], bundled: [], failed: [], meta: page.meta };
   },
   render_test: () => null,
+  write_export_file: () => null,
+  export_printable_page: () => null,
+  export_printable_path: () => null,
+  git_sync_status: () => ({
+    available: false,
+    initialized: false,
+    branch: null,
+    remote: null,
+    dirtyCount: 0,
+    ahead: 0,
+    behind: 0,
+    lastCommit: null,
+    summary: null,
+  }),
+  mobile_review_status: () => ({
+    running: false,
+    url: null,
+    token: null,
+    qrSvg: null,
+    dueCount: 0,
+  }),
+  check_url_duplicates: () => [],
   "plugin:app|version": () => "preview",
   "plugin:app|name": () => "Herbarium",
   "plugin:notification|is_permission_granted": () => false,

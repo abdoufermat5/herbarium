@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount, onDestroy, tick } from "svelte";
   import { api } from "../lib/api";
-  import { app, pendingFiles, reloadPages } from "../lib/state.svelte";
+  import { app, pendingFiles, reloadPages, openPage, toast, errorMessage } from "../lib/state.svelte";
   import { plural } from "../lib/format";
-  import type { ImportFile } from "../lib/types";
+  import type { ImportFile, UrlDuplicate } from "../lib/types";
   import Icon from "../lib/Icon.svelte";
   import Illustration from "../lib/Illustration.svelte";
   import { t } from "../lib/i18n.svelte";
@@ -11,9 +11,15 @@
   import Select, { type SelectOption } from "./Select.svelte";
   import Switch from "./settings/Switch.svelte";
 
-  type Tab = "files" | "paste";
+  type Tab = "files" | "paste" | "url";
+  const TABS: readonly Tab[] = ["files", "paste", "url"];
 
   let tab = $state<Tab>("files");
+  let urlValue = $state("");
+  let cleanArticle = $state(true);
+  let remoteDuplicates = $state<UrlDuplicate[]>([]);
+  let dupTimer: ReturnType<typeof setTimeout> | null = null;
+  let dupSeq = 0;
   let pasted = $state("");
   /** A large paste, kept out of the textarea: laying out megabytes of text
    *  there would freeze the window. Shown as a summary instead. */
@@ -65,8 +71,111 @@
   let dialogEl = $state<HTMLDivElement | undefined>(undefined);
   let dropBtn = $state<HTMLButtonElement | undefined>(undefined);
   let pasteArea = $state<HTMLTextAreaElement | undefined>(undefined);
+  let urlInput = $state<HTMLInputElement | undefined>(undefined);
   let fileInput = $state<HTMLInputElement | undefined>(undefined);
   let prevFocus: HTMLElement | null = null;
+
+  function parseHttpUrl(raw: string): string | null {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
+      ? trimmed
+      : /^[a-z0-9.-]+\.[a-z]{2,}(?:[/?#:]|$)/i.test(trimmed)
+        ? `https://${trimmed}`
+        : null;
+    if (!candidate) return null;
+    try {
+      const u = new URL(candidate);
+      if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+      if (!u.hostname) return null;
+      return u.toString();
+    } catch {
+      return null;
+    }
+  }
+
+  function normalizeUrl(raw: string): string | null {
+    const parsed = parseHttpUrl(raw);
+    if (!parsed) return null;
+    try {
+      const u = new URL(parsed);
+      u.hash = "";
+      const host = u.hostname.toLowerCase().replace(/^www\./, "");
+      const port =
+        (u.protocol === "http:" && u.port === "80") ||
+        (u.protocol === "https:" && u.port === "443") ||
+        !u.port
+          ? ""
+          : `:${u.port}`;
+      const pathname = u.pathname.replace(/\/+$/, "") || "/";
+      return `${u.protocol}//${host}${port}${pathname}${u.search}`;
+    } catch {
+      return null;
+    }
+  }
+
+  const parsedUrl = $derived(parseHttpUrl(urlValue));
+  const normalizedInputUrl = $derived(normalizeUrl(urlValue));
+
+  const localDuplicates = $derived.by<UrlDuplicate[]>(() => {
+    if (!normalizedInputUrl) return [];
+    const out: UrlDuplicate[] = [];
+    for (const p of app.library) {
+      const src = p.ext?.source?.url;
+      if (!src) continue;
+      if (normalizeUrl(src) === normalizedInputUrl) {
+        out.push({
+          id: p.id,
+          title: p.title,
+          folder: p.folder,
+          updatedAt: p.updatedAt,
+          matchKind: "url",
+          score: 1,
+        });
+      }
+    }
+    return out;
+  });
+
+  const duplicate = $derived.by<UrlDuplicate | null>(() => {
+    const byId = new Map<string, UrlDuplicate>();
+    for (const d of localDuplicates) byId.set(d.id, d);
+    for (const d of remoteDuplicates) {
+      const prev = byId.get(d.id);
+      if (!prev || d.score > prev.score) byId.set(d.id, d);
+    }
+    const merged = Array.from(byId.values()).sort((a, b) => {
+      if (a.matchKind !== b.matchKind) return a.matchKind === "url" ? -1 : 1;
+      return b.score - a.score || b.updatedAt - a.updatedAt;
+    });
+    return merged[0] ?? null;
+  });
+
+  $effect(() => {
+    const active = tab === "url";
+    const url = parsedUrl;
+    if (dupTimer) {
+      clearTimeout(dupTimer);
+      dupTimer = null;
+    }
+    if (!active || !url) {
+      dupSeq++;
+      remoteDuplicates = [];
+      return;
+    }
+    const seq = ++dupSeq;
+    dupTimer = setTimeout(() => {
+      dupTimer = null;
+      void api
+        .checkUrlDuplicates(url)
+        .then((hits) => {
+          if (seq === dupSeq) remoteDuplicates = hits;
+        })
+        .catch(() => {
+          if (seq === dupSeq) remoteDuplicates = [];
+        });
+    }, 280);
+  });
 
   function close(force = false) {
     if (busy && !force) return;
@@ -78,14 +187,26 @@
     tab = next;
     setTimeout(() => {
       if (next === "files") dropBtn?.focus();
-      else pasteArea?.focus();
+      else if (next === "paste") pasteArea?.focus();
+      else urlInput?.focus();
     });
   }
 
   function onTabKeys(e: KeyboardEvent) {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const i = TABS.indexOf(tab);
+    const next =
+      e.key === "ArrowRight"
+        ? TABS[(i + 1) % TABS.length]
+        : e.key === "ArrowLeft"
+          ? TABS[(i - 1 + TABS.length) % TABS.length]
+          : e.key === "Home"
+            ? TABS[0]
+            : e.key === "End"
+              ? TABS[TABS.length - 1]
+              : null;
+    if (!next) return;
     e.preventDefault();
-    setTab(tab === "files" ? "paste" : "files");
+    setTab(next);
   }
 
   function focusables(): HTMLElement[] {
@@ -226,6 +347,8 @@
     failed = {};
     importedTotal = 0;
     message = "";
+    urlValue = "";
+    remoteDuplicates = [];
     tab = "files";
     setTimeout(() => dropBtn?.focus());
   }
@@ -301,6 +424,39 @@
     }
   }
 
+  async function importFromUrl(replaceId: string | null = null) {
+    const url = parsedUrl;
+    if (!url || busy) return;
+    busy = true;
+    message = "";
+    messageErr = false;
+    try {
+      const res = await api.importUrl(url, target || null, {
+        clean: cleanArticle,
+        allowCdn,
+        replaceId,
+      });
+      rememberImportFolder(target);
+      void reloadPages();
+      if (replaceId || res.replaced) {
+        toast(t("import.url.updated"), "success");
+        busy = false;
+        close(true);
+        void openPage(res.page.id);
+      } else {
+        importedTotal += 1;
+        urlValue = "";
+        remoteDuplicates = [];
+        await finish(importedTotal);
+      }
+    } catch (e) {
+      messageErr = true;
+      message = t("import.failed", { error: errorMessage(e) });
+    } finally {
+      busy = false;
+    }
+  }
+
   const rows = $derived([...imported, ...staged]);
 
   function onPick(e: Event) {
@@ -352,6 +508,7 @@
   });
 
   onDestroy(() => {
+    if (dupTimer) clearTimeout(dupTimer);
     window.removeEventListener("keydown", onKey);
     // A disconnected opener is skipped; App hands focus to a stable control.
     if (prevFocus?.isConnected && !app.paletteOpen) prevFocus.focus();
@@ -416,6 +573,19 @@
           onclick={() => setTab("paste")}
         >
           {t("import.tabPaste")}
+        </button>
+        <button
+          class="tab"
+          class:active={tab === "url"}
+          role="tab"
+          id="tab-url"
+          aria-selected={tab === "url"}
+          aria-controls="panel-url"
+          tabindex={tab === "url" ? 0 : -1}
+          onclick={() => setTab("url")}
+        >
+          <Icon name="globe" size={14} />
+          {t("import.tab.url")}
         </button>
       </div>
 
@@ -509,7 +679,7 @@
             </ul>
           {/if}
         </div>
-      {:else}
+      {:else if tab === "paste"}
         <div class="panel" role="tabpanel" id="panel-paste" aria-labelledby="tab-paste">
           {#if bigPaste !== null}
             <div class="big-paste">
@@ -532,6 +702,86 @@
               placeholder={t("import.pastePlaceholder")}
               spellcheck={false}
             ></textarea>
+          {/if}
+        </div>
+      {:else}
+        <div class="panel" role="tabpanel" id="panel-url" aria-labelledby="tab-url">
+          <div class="url-field">
+            <label class="url-label" for="import-url-input">{t("import.url.label")}</label>
+            <input
+              id="import-url-input"
+              type="url"
+              bind:this={urlInput}
+              bind:value={urlValue}
+              placeholder={t("import.url.placeholder")}
+              spellcheck={false}
+              autocomplete="off"
+              disabled={busy}
+              onkeydown={(e) => {
+                if (e.key === "Enter" && parsedUrl && !busy && !duplicate) {
+                  e.preventDefault();
+                  void importFromUrl(null);
+                }
+              }}
+            />
+          </div>
+
+          <div class="cdn">
+            <div class="cdn-text">
+              <span class="cdn-label">{t("import.url.clean")}</span>
+              <span class="cdn-hint">{t("import.url.cleanHint")}</span>
+            </div>
+            <Switch
+              checked={cleanArticle}
+              label={t("import.url.clean")}
+              disabled={busy}
+              onchange={(v) => (cleanArticle = v)}
+            />
+          </div>
+
+          {#if duplicate}
+            <div class="dup-card" role="status">
+              <div class="dup-head">
+                <Icon name="info" size={14} />
+                <strong>{t("import.url.dupTitle")}</strong>
+              </div>
+              <div class="dup-meta">
+                <span class="dup-title">{duplicate.title || t("common.untitled")}</span>
+                <span class="dup-folder">
+                  <Icon name="folder" size={12} />
+                  {duplicate.folder || t("import.rootFolder")}
+                </span>
+              </div>
+              <div class="dup-actions">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  disabled={busy}
+                  onclick={() => {
+                    close(true);
+                    void openPage(duplicate.id);
+                  }}
+                >
+                  {t("import.url.dupOpen")}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  disabled={busy}
+                  onclick={() => importFromUrl(duplicate.id)}
+                >
+                  {t("import.url.dupUpdate")}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  disabled={busy}
+                  onclick={() => importFromUrl(null)}
+                >
+                  {t("import.url.dupCopy")}
+                </button>
+              </div>
+            </div>
           {/if}
         </div>
       {/if}
@@ -563,6 +813,15 @@
             onclick={pasteImport}
           >
             {busy ? t("import.importing") : t("import.button")}
+          </button>
+        {/if}
+        {#if tab === "url"}
+          <button
+            class="btn btn-primary"
+            disabled={busy || !parsedUrl}
+            onclick={() => importFromUrl(null)}
+          >
+            {busy ? t("import.url.fetching") : t("import.url.submit")}
           </button>
         {/if}
       </footer>
@@ -616,6 +875,9 @@
   }
 
   .tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     padding: 6px 0 8px;
     margin-bottom: -1px;
     font-size: var(--fs-sm);
@@ -961,5 +1223,71 @@
   }
   .ai-link {
     align-self: flex-start;
+  }
+
+  .url-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .url-label {
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .url-field input {
+    width: 100%;
+    background: var(--surface);
+  }
+
+  .dup-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+    border: 1px solid var(--warn-border);
+    border-radius: var(--radius);
+    background: var(--warn-soft);
+  }
+  .dup-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--warn);
+    font-size: var(--fs-xs);
+  }
+  .dup-head strong {
+    font-weight: 600;
+  }
+  .dup-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+  }
+  .dup-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    color: var(--text);
+  }
+  .dup-folder {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--fs-xs);
+    color: var(--muted);
+  }
+  .dup-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 2px;
   }
 </style>
