@@ -134,13 +134,81 @@ fn attr_escape(text: &str) -> String {
 }
 
 const STOP_WORDS: &[&str] = &[
-    "the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "have", "has",
-    "had", "not", "but", "what", "when", "where", "which", "who", "whom", "why", "how", "can",
-    "could", "would", "should", "will", "shall", "may", "might", "about", "into", "over", "under",
-    "between", "through", "does", "did", "doing", "done", "their", "there", "these", "those",
-    "they", "them", "your", "you", "our", "mine", "more", "most", "some", "any", "all", "each",
-    "every", "other", "than", "then", "also", "just", "only", "very", "such", "like", "explain",
-    "summarize", "compare", "tell", "list", "show", "give", "find",
+    "the",
+    "and",
+    "for",
+    "with",
+    "that",
+    "this",
+    "from",
+    "are",
+    "was",
+    "were",
+    "have",
+    "has",
+    "had",
+    "not",
+    "but",
+    "what",
+    "when",
+    "where",
+    "which",
+    "who",
+    "whom",
+    "why",
+    "how",
+    "can",
+    "could",
+    "would",
+    "should",
+    "will",
+    "shall",
+    "may",
+    "might",
+    "about",
+    "into",
+    "over",
+    "under",
+    "between",
+    "through",
+    "does",
+    "did",
+    "doing",
+    "done",
+    "their",
+    "there",
+    "these",
+    "those",
+    "they",
+    "them",
+    "your",
+    "you",
+    "our",
+    "mine",
+    "more",
+    "most",
+    "some",
+    "any",
+    "all",
+    "each",
+    "every",
+    "other",
+    "than",
+    "then",
+    "also",
+    "just",
+    "only",
+    "very",
+    "such",
+    "like",
+    "explain",
+    "summarize",
+    "compare",
+    "tell",
+    "list",
+    "show",
+    "give",
+    "find",
 ];
 
 fn extract_keywords(query: &str) -> Vec<String> {
@@ -210,7 +278,11 @@ fn retrieve_candidates(
     let mut candidates = Vec::new();
 
     // Primary search with the full user query.
-    if let Ok(hits) = call_vault(app, "pages.search", json!({ "query": query, "limit": MAX_SOURCES })) {
+    if let Ok(hits) = call_vault(
+        app,
+        "pages.search",
+        json!({ "query": query, "limit": MAX_SOURCES }),
+    ) {
         push_hits(hits, folder_filter, &mut seen, &mut candidates, MAX_SOURCES);
     }
 
@@ -253,10 +325,7 @@ fn retrieve_candidates(
     Ok(candidates)
 }
 
-fn build_context(
-    app: &tauri::AppHandle,
-    candidates: &[Candidate],
-) -> (String, Vec<AskSource>) {
+fn build_context(app: &tauri::AppHandle, candidates: &[Candidate]) -> (String, Vec<AskSource>) {
     let mut context = String::new();
     let mut sources = Vec::new();
     let mut used_chars = 0usize;
@@ -271,11 +340,8 @@ fn build_context(
             .max(4_000)
             .min(remaining_total);
 
-        let Ok(page) = call_vault(
-            app,
-            "pages.get",
-            json!({ "id": cand.id, "format": "text" }),
-        ) else {
+        let Ok(page) = call_vault(app, "pages.get", json!({ "id": cand.id, "format": "text" }))
+        else {
             continue;
         };
         let highlights = call_vault(app, "highlights.list", json!({ "page": cand.id }))
@@ -391,7 +457,9 @@ Rules:\n\
 - Use clear, concise structure (headings, bullet points, or short code snippets when helpful).\n",
     );
     if let Some(f) = folder_filter {
-        sys.push_str(&format!("- The user scoped this question to folder `{f}`.\n"));
+        sys.push_str(&format!(
+            "- The user scoped this question to folder `{f}`.\n"
+        ));
     }
     sys.push('\n');
     if context.is_empty() {

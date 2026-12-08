@@ -61,7 +61,8 @@ test("herbarium add and herbarium import write pages with their source", () => {
   const exportJson = claudeExport([
     { id: "a", title: "Alpha", content: "<!doctype html><html><head><title>Alpha</title></head><body><p>a</p></body></html>" },
     { id: "b", title: "Beta", content: "<!doctype html><html><head><title>Beta</title></head><body><p>b</p></body></html>" },
-    { id: "r", title: "Widget", type: "application/vnd.ant.react", content: "export default () => null" },
+    { id: "r", title: "Widget", type: "application/vnd.ant.react", content: "export default () => <div>Hi</div>" },
+    { id: "u", title: "Script", type: "text/python", content: "print(1)" },
   ]);
   writeFileSync(join(work, "conversations.json"), exportJson);
   // The same export as a .zip, the way Claude delivers it.
@@ -74,19 +75,21 @@ test("herbarium add and herbarium import write pages with their source", () => {
 
   const dry = run(["import", "--vault", vault, "--dry-run", join(work, "export.zip")]);
   assert.equal(dry.code, 0, dry.stderr);
-  assert.match(dry.stdout, /2 artifacts in 1 conversations \(2 new, 1 not standalone pages\)/);
+  assert.match(dry.stdout, /3 artifacts in 1 conversations \(3 new, 1 not standalone pages\)/);
   assert.equal(vaultPages(vault).length, 1, "a dry run saves nothing");
 
   const imported = run(["import", "--vault", vault, "--folder", "From Claude", join(work, "export.zip")]);
   assert.equal(imported.code, 0, imported.stderr);
-  assert.match(imported.stdout, /imported 2, skipped 0/);
+  assert.match(imported.stdout, /imported 3, skipped 0/);
   const alpha = vaultPages(vault).find((p) => p.meta.title === "Alpha");
   assert.equal(alpha.folder, "From Claude");
   assert.equal(alpha.meta.ext.source.prompt, "Make me pages");
   assert.equal(alpha.meta.createdAt, Date.parse("2024-05-01T08:01:00Z"));
+  const widget = vaultPages(vault).find((p) => p.meta.title === "Widget");
+  assert.ok(widget, "React artifact is imported as an offline page");
 
   const again = run(["import", "--vault", vault, join(work, "conversations.json")]);
-  assert.match(again.stdout, /imported 0, skipped 2/, "an export is imported once");
+  assert.match(again.stdout, /imported 0, skipped 3/, "an export is imported once");
 
   const bad = run(["import", "--vault", vault, page]);
   assert.equal(bad.code, 1);

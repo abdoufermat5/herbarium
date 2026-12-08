@@ -121,27 +121,24 @@ pub fn find_duplicate_candidates(
     title: Option<&str>,
 ) -> Vec<DuplicateCandidate> {
     let norm_url = url.map(normalize_url).filter(|u| !u.is_empty());
-    let query_tokens = title
-        .map(title_tokens)
-        .filter(|tokens| !tokens.is_empty());
+    let query_tokens = title.map(title_tokens).filter(|tokens| !tokens.is_empty());
 
     let mut candidates = Vec::new();
 
     for page in pages {
-        if let Some(target_url) = &norm_url {
-            if let Some(page_url) = page_source_url(page) {
-                if normalize_url(page_url) == *target_url {
-                    candidates.push(DuplicateCandidate {
-                        id: page.id.clone(),
-                        title: page.title.clone(),
-                        folder: page.folder.clone(),
-                        updated_at: page.updated_at,
-                        match_kind: "url".into(),
-                        score: 1.0,
-                    });
-                    continue;
-                }
-            }
+        if let Some(target_url) = &norm_url
+            && let Some(page_url) = page_source_url(page)
+            && normalize_url(page_url) == *target_url
+        {
+            candidates.push(DuplicateCandidate {
+                id: page.id.clone(),
+                title: page.title.clone(),
+                folder: page.folder.clone(),
+                updated_at: page.updated_at,
+                match_kind: "url".into(),
+                score: 1.0,
+            });
+            continue;
         }
 
         if let Some(q_tokens) = &query_tokens {
@@ -320,7 +317,10 @@ fn collect_stats(
                     let is_p = name == "p";
                     let next_p = in_p || is_p;
                     let next_prose = in_prose
-                        || matches!(name, "blockquote" | "li" | "pre" | "h2" | "h3" | "h4" | "td");
+                        || matches!(
+                            name,
+                            "blockquote" | "li" | "pre" | "h2" | "h3" | "h4" | "td"
+                        );
                     let next_link = in_link || name == "a";
                     let sub_len = collect_stats(child_el, next_p, next_prose, next_link, stats);
                     local_text += sub_len;
@@ -387,16 +387,13 @@ fn score_element(el: ElementRef<'_>) -> f64 {
             "article", "content", "entry", "post", "story", "prose", "markdown", "main",
         ];
         const NEGATIVE: &[&str] = &[
-            "nav", "sidebar", "footer", "header", "menu", "comment", "related", "share",
-            "social", "cookie", "banner", "promo", "advert", "widget", "popup", "modal",
+            "nav", "sidebar", "footer", "header", "menu", "comment", "related", "share", "social",
+            "cookie", "banner", "promo", "advert", "widget", "popup", "modal",
         ];
         if POSITIVE.iter().any(|k| hint.contains(k)) {
             score *= 1.15;
         }
-        if name != "article"
-            && name != "main"
-            && NEGATIVE.iter().any(|k| hint.contains(k))
-        {
+        if name != "article" && name != "main" && NEGATIVE.iter().any(|k| hint.contains(k)) {
             score *= 0.35;
         }
     }
@@ -407,8 +404,8 @@ fn score_element(el: ElementRef<'_>) -> f64 {
 }
 
 fn pick_main_container(doc: &Html) -> Option<ElementRef<'_>> {
-    let sel = Selector::parse(r#"article, main, [role="main"], section, div"#)
-        .expect("static selector");
+    let sel =
+        Selector::parse(r#"article, main, [role="main"], section, div"#).expect("static selector");
 
     let mut best: Option<(f64, ElementRef<'_>)> = None;
     for el in doc.select(&sel) {
@@ -538,11 +535,7 @@ fn serialize_element(el: ElementRef<'_>, base_url: &str, out: &mut String) {
     }
 }
 
-fn sanitize_and_resolve_url(
-    base_url: &str,
-    raw: &str,
-    allow_data_image: bool,
-) -> Option<String> {
+fn sanitize_and_resolve_url(base_url: &str, raw: &str, allow_data_image: bool) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;
@@ -596,10 +589,7 @@ fn resolve_relative_url(base: &str, rel: &str) -> String {
         Some(idx) => (&after_scheme[..idx], &after_scheme[idx..]),
         None => (after_scheme, ""),
     };
-    let base_path = base_rest
-        .split(['?', '#'])
-        .next()
-        .unwrap_or("");
+    let base_path = base_rest.split(['?', '#']).next().unwrap_or("");
 
     if rel.starts_with('/') {
         return format!("{scheme}://{authority}{rel}");
@@ -665,7 +655,10 @@ fn render_editorial_html(
     let escaped_title = escape_html(title);
     let mut meta_parts = Vec::new();
     if let Some(author) = byline {
-        meta_parts.push(format!("<span class=\"reader-byline\">{}</span>", escape_html(author)));
+        meta_parts.push(format!(
+            "<span class=\"reader-byline\">{}</span>",
+            escape_html(author)
+        ));
     }
     if let Some(url) = source_url {
         let label = display_host(url).unwrap_or(url);
@@ -927,8 +920,16 @@ mod tests {
         assert!(extracted.html.contains("Deep Dive into Rust Lifetimes"));
         assert!(extracted.html.contains("Ada Lovelace"));
         assert!(extracted.html.contains("guarantee memory safety"));
-        assert!(extracted.html.contains("https://blog.example.com/posts/guide/borrowing.html"));
-        assert!(extracted.html.contains("https://blog.example.com/images/lifetimes.png"));
+        assert!(
+            extracted
+                .html
+                .contains("https://blog.example.com/posts/guide/borrowing.html")
+        );
+        assert!(
+            extracted
+                .html
+                .contains("https://blog.example.com/images/lifetimes.png")
+        );
 
         // Sanitization checks
         assert!(!extracted.html.contains("<script"));
@@ -1003,7 +1004,10 @@ mod tests {
         assert_eq!(hits[0].id, "p-url");
         assert_eq!(hits[0].match_kind, "url");
         assert_eq!(hits[0].score, 1.0);
-        assert!(hits.iter().all(|h| h.id != "p-unrelated" && h.id != "p-single"));
+        assert!(
+            hits.iter()
+                .all(|h| h.id != "p-unrelated" && h.id != "p-single")
+        );
 
         // Exact single-token match works, while single-token vs multi-token does not.
         let single_hit = find_duplicate_candidates(&pages, None, Some("rust | Official"));

@@ -7,26 +7,22 @@
   import {
     loadGraphView, loadSettingsView, loadTrashView, loadPathView, loadAiPanel,
     loadImportDialog, loadAiImportDialog, loadHealthDialog, loadPlantPathDialog,
+    loadHighlightsView, loadOnboarding, loadLookDialog, loadShortcutsDialog, loadReaderTabs, loadFolderPicker,
   } from "./lib/lazy";
   import { isTypingTarget } from "./lib/typing";
   import { navigate } from "./lib/navigation.svelte";
   import { folderPickerState } from "./lib/folder-picker.svelte";
   import { api } from "./lib/api";
-  import FolderPicker from "./components/FolderPicker.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import PageList from "./components/PageList.svelte";
   import ReviewView from "./components/ReviewView.svelte";
   import TodayView from "./components/TodayView.svelte";
   import ReadView from "./components/ReadView.svelte";
-  import ReaderTabs from "./components/ReaderTabs.svelte";
-  import LookDialog from "./components/LookDialog.svelte";
   import Thumbnailer from "./components/Thumbnailer.svelte";
-  import Onboarding from "./components/Onboarding.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
   import TitleBar from "./components/TitleBar.svelte";
   import Toasts from "./components/Toasts.svelte";
   import ConfirmDialog from "./components/ConfirmDialog.svelte";
-  import ShortcutsDialog from "./components/ShortcutsDialog.svelte";
   import { confirmState } from "./lib/confirm.svelte";
   import Icon from "./lib/Icon.svelte";
   import Logo from "./lib/Logo.svelte";
@@ -35,17 +31,6 @@
   import type { CaptureOffer } from "./lib/types";
   import type { VaultEvent } from "./lib/vault-events";
   import { t } from "./lib/i18n.svelte";
-
-  let highlightsViewPromise: Promise<typeof import("./components/HighlightsView.svelte").default> | null = null;
-  function loadHighlightsView() {
-    highlightsViewPromise ??= import("./components/HighlightsView.svelte")
-      .then((m) => m.default)
-      .catch((e) => {
-        highlightsViewPromise = null;
-        throw e;
-      });
-    return highlightsViewPromise;
-  }
 
   let dragging = $state(false);
   let veilEl: HTMLElement | undefined = $state();
@@ -463,7 +448,7 @@
     </button>
   </div>
 {:else if !app.config?.vaultPath}
-  <Onboarding />
+  {#await loadOnboarding() then View}<View />{/await}
 {:else}
   <div class="shell" class:collapsed={!app.sidebarOpen || (app.focusMode && !!app.readId)}>
     {#if app.sidebarOpen && !(app.focusMode && app.readId)}<Sidebar />{/if}
@@ -471,7 +456,7 @@
       {#if app.readId}
         <div class="reader-shell">
           {#if !app.reviewSession && !app.focusMode && (app.openTabs.length > 1 || app.splitId)}
-            <ReaderTabs />
+            {#await loadReaderTabs() then Tabs}<Tabs />{/await}
           {/if}
           {#if app.splitId && !app.reviewSession}
             <div class="reader-split">
@@ -529,7 +514,7 @@
 {#if app.lookEdit}
   <div inert={app.paletteOpen || shortcutsOpen || !!confirmState.pending || !!folderPickerState.pending}>
     {#key app.lookEdit}
-      <LookDialog />
+      {#await loadLookDialog() then Dialog}<Dialog />{/await}
     {/key}
   </div>
 {/if}
@@ -563,7 +548,9 @@
 
 {#if folderPickerState.pending}
   <div inert={shortcutsOpen || !!confirmState.pending}>
-    <FolderPicker options={folderPickerState.pending} />
+    {#await loadFolderPicker() then Picker}
+      <Picker options={folderPickerState.pending} />
+    {/await}
   </div>
 {/if}
 
@@ -572,7 +559,9 @@
 {/if}
 
 {#if shortcutsOpen}
-  <ShortcutsDialog context={shortcutContext} onclose={() => (shortcutsOpen = false)} />
+  {#await loadShortcutsDialog() then Dialog}
+    <Dialog context={shortcutContext} onclose={() => (shortcutsOpen = false)} />
+  {/await}
 {/if}
 
 {#if dragging}

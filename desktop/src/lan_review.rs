@@ -741,7 +741,13 @@ fn handle_connection(mut stream: TcpStream, app: &tauri::AppHandle, expected_tok
     }
 
     if method != "GET" && method != "POST" {
-        let _ = send_response(stream, 405, "Method Not Allowed", &[], b"Method not allowed");
+        let _ = send_response(
+            stream,
+            405,
+            "Method Not Allowed",
+            &[],
+            b"Method not allowed",
+        );
     } else {
         let _ = send_response(stream, 404, "Not Found", &[], b"Not found");
     }
@@ -974,14 +980,14 @@ fn qr_format_bits(mask: u8) -> u16 {
 
 fn mask_bit(mask: u8, r: usize, c: usize) -> bool {
     match mask {
-        0 => (r + c) % 2 == 0,
-        1 => r % 2 == 0,
-        2 => c % 3 == 0,
-        3 => (r + c) % 3 == 0,
-        4 => (r / 2 + c / 3) % 2 == 0,
+        0 => (r + c).is_multiple_of(2),
+        1 => r.is_multiple_of(2),
+        2 => c.is_multiple_of(3),
+        3 => (r + c).is_multiple_of(3),
+        4 => (r / 2 + c / 3).is_multiple_of(2),
         5 => (r * c) % 2 + (r * c) % 3 == 0,
-        6 => ((r * c) % 2 + (r * c) % 3) % 2 == 0,
-        _ => ((r + c) % 2 + (r * c) % 3) % 2 == 0,
+        6 => ((r * c) % 2 + (r * c) % 3).is_multiple_of(2),
+        _ => ((r + c) % 2 + (r * c) % 3).is_multiple_of(2),
     }
 }
 
@@ -1141,16 +1147,14 @@ fn encode_qr_matrix(payload: &[u8]) -> Result<Vec<Vec<bool>>, String> {
     }
     // Terminator (up to 4 zero bits).
     let term = (total_bits - bits.len()).min(4);
-    for _ in 0..term {
-        bits.push(false);
-    }
+    bits.extend(std::iter::repeat_n(false, term));
     // Byte-align with 0 bits.
-    while bits.len() % 8 != 0 {
+    while !bits.len().is_multiple_of(8) {
         bits.push(false);
     }
 
     let mut data_cw = Vec::with_capacity(total_data);
-    for chunk in bits.chunks_exact(8) {
+    for chunk in bits.as_chunks::<8>().0 {
         let mut byte = 0u8;
         for &bit in chunk {
             byte = (byte << 1) | u8::from(bit);
@@ -1593,15 +1597,28 @@ mod tests {
     #[test]
     fn qr_svg_handles_short_and_long_lan_urls() {
         let short = qr_svg("http://10.0.0.2:8080/?t=abcd").expect("V2 QR");
-        assert!(short.starts_with(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 33 33""#));
+        assert!(
+            short.starts_with(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 33 33""#)
+        );
         assert!(short.contains("<rect ") && short.contains(r##"<path fill="#111111" d="M"##));
 
-        let typical =
-            qr_svg("http://192.168.1.42:54321/?t=a1b2c3d4e5f6a1b2c3d4e5f6").expect("V4 QR");
+        // 53 bytes fits in Version 3 (29x29 + 8 quiet = 37).
+        let typical_v3 =
+            qr_svg("http://192.168.1.42:54321/?t=a1b2c3d4e5f6a1b2c3d4e5f6").expect("V3 QR");
         assert!(
-            typical.starts_with(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 41 41""#)
+            typical_v3
+                .starts_with(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 37 37""#)
         );
-        assert!(typical.contains(r##"<path fill="#111111" d="M"##));
+        assert!(typical_v3.contains(r##"<path fill="#111111" d="M"##));
+
+        // 55 bytes promotes to Version 4 (33x33 + 8 quiet = 41).
+        let typical_v4 =
+            qr_svg("http://192.168.100.42:54321/?t=a1b2c3d4e5f6a1b2c3d4e5f6").expect("V4 QR");
+        assert!(
+            typical_v4
+                .starts_with(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 41 41""#)
+        );
+        assert!(typical_v4.contains(r##"<path fill="#111111" d="M"##));
 
         // 130 bytes exercises Version 6 (41x41 + 8 quiet = 49, 2-block RS interleaving).
         let long_url = format!("http://192.168.100.200:54321/?t={}", "a".repeat(98));
@@ -1618,9 +1635,15 @@ mod tests {
 
     #[test]
     fn auth_helpers_parse_tokens_safely() {
-        assert_eq!(parse_query_param("a=1&t=secret123&b=2", "t"), Some("secret123"));
+        assert_eq!(
+            parse_query_param("a=1&t=secret123&b=2", "t"),
+            Some("secret123")
+        );
         assert_eq!(parse_query_param("foo=bar", "t"), None);
-        assert_eq!(extract_cookie("other=1; h_tok=abc999; x=2", "h_tok"), Some("abc999"));
+        assert_eq!(
+            extract_cookie("other=1; h_tok=abc999; x=2", "h_tok"),
+            Some("abc999")
+        );
         assert!(token_eq("abc123", "abc123"));
         assert!(!token_eq("abc123", "abc124"));
         assert!(!token_eq("abc", "abcd"));

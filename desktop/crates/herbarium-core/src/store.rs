@@ -1451,9 +1451,7 @@ mod tests {
 
         let mut empty = PageMeta::new("empty".into());
         empty.title = "Empty".into();
-        empty
-            .ext
-            .insert("highlights".into(), serde_json::json!([]));
+        empty.ext.insert("highlights".into(), serde_json::json!([]));
         store.upsert(&empty, "", 0).unwrap();
 
         let mut marked = PageMeta::new("marked".into());

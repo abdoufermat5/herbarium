@@ -616,13 +616,13 @@ pub fn read_chat_stream_deltas<F: FnMut(&str, usize) -> bool>(
             return Err(error_message(500, data));
         }
         let choice = &event["choices"][0];
-        if let Some(piece) = choice["delta"]["content"].as_str() {
-            if !piece.is_empty() {
-                text.push_str(piece);
-                chars += piece.chars().count();
-                if !on_delta(piece, chars) {
-                    return Err("cancelled".into());
-                }
+        if let Some(piece) = choice["delta"]["content"].as_str()
+            && !piece.is_empty()
+        {
+            text.push_str(piece);
+            chars += piece.chars().count();
+            if !on_delta(piece, chars) {
+                return Err("cancelled".into());
             }
         }
         if let Some(reason) = choice["finish_reason"].as_str() {

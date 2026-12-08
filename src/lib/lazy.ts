@@ -12,6 +12,12 @@ import type ImportDialog from "../components/ImportDialog.svelte";
 import type AiImportDialog from "../components/AiImportDialog.svelte";
 import type HealthDialog from "../components/HealthDialog.svelte";
 import type PlantPathDialog from "../components/PlantPathDialog.svelte";
+import type HighlightsView from "../components/HighlightsView.svelte";
+import type Onboarding from "../components/Onboarding.svelte";
+import type LookDialog from "../components/LookDialog.svelte";
+import type ShortcutsDialog from "../components/ShortcutsDialog.svelte";
+import type ReaderTabs from "../components/ReaderTabs.svelte";
+import type FolderPicker from "../components/FolderPicker.svelte";
 
 function once<T>(load: () => Promise<T>): () => Promise<T> {
   let promise: Promise<T> | null = null;
@@ -57,4 +63,22 @@ export const loadHealthDialog = once(
 );
 export const loadPlantPathDialog = once(
   (): Promise<typeof PlantPathDialog> => import("../components/PlantPathDialog.svelte").then((m) => m.default),
+);
+export const loadHighlightsView = once(
+  (): Promise<typeof HighlightsView> => import("../components/HighlightsView.svelte").then((m) => m.default),
+);
+export const loadOnboarding = once(
+  (): Promise<typeof Onboarding> => import("../components/Onboarding.svelte").then((m) => m.default),
+);
+export const loadLookDialog = once(
+  (): Promise<typeof LookDialog> => import("../components/LookDialog.svelte").then((m) => m.default),
+);
+export const loadShortcutsDialog = once(
+  (): Promise<typeof ShortcutsDialog> => import("../components/ShortcutsDialog.svelte").then((m) => m.default),
+);
+export const loadReaderTabs = once(
+  (): Promise<typeof ReaderTabs> => import("../components/ReaderTabs.svelte").then((m) => m.default),
+);
+export const loadFolderPicker = once(
+  (): Promise<typeof FolderPicker> => import("../components/FolderPicker.svelte").then((m) => m.default),
 );

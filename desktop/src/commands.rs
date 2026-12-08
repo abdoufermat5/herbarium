@@ -1572,10 +1572,7 @@ fn vault_dir_of(app: &tauri::AppHandle) -> CmdResult<PathBuf> {
 fn load_page_with_highlights(
     state: &State<'_, AppState>,
     id: &str,
-) -> CmdResult<(
-    crate::export::ExportPage,
-    Vec<herbarium_core::Highlight>,
-)> {
+) -> CmdResult<(crate::export::ExportPage, Vec<herbarium_core::Highlight>)> {
     let (page, raw_highlights) = {
         let host = state.host.lock().map_err(|e| e.to_string())?;
         let page = host.call(
@@ -1729,10 +1726,7 @@ pub async fn export_printable_path(
         let state = app.state::<AppState>();
         let (vault, path_name, path_desc, page_ids) = {
             let host = state.host.lock().map_err(|e| e.to_string())?;
-            let vault = host
-                .vault_path()
-                .ok_or("no vault open")?
-                .to_path_buf();
+            let vault = host.vault_path().ok_or("no vault open")?.to_path_buf();
             let path = host.call(Caller::Ui, "paths.get", json!({ "id": path_id }))?;
             let name = path["name"].as_str().unwrap_or(&path_id).to_string();
             let desc = path["description"].as_str().unwrap_or_default().to_string();
@@ -1751,7 +1745,8 @@ pub async fn export_printable_path(
         for id in page_ids {
             items.push(load_page_with_highlights(&state, &id)?);
         }
-        let html = crate::export::printable_path(&vault, &path_name, &path_desc, &items, show_recall);
+        let html =
+            crate::export::printable_path(&vault, &path_name, &path_desc, &items, show_recall);
         herbarium_core::vault::write_atomic(Path::new(&dest), html.as_bytes())
     })
     .await

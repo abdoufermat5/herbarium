@@ -17,9 +17,8 @@ pub fn react_page(source: &str, title: &str) -> String {
 
     let transpiled = escape_script_close(&transpile_react(source));
 
-    let mut out = String::with_capacity(
-        transpiled.len() + REACT_CSS.len() + REACT_RUNTIME.len() + 1024,
-    );
+    let mut out =
+        String::with_capacity(transpiled.len() + REACT_CSS.len() + REACT_RUNTIME.len() + 1024);
     out.push_str("<!doctype html>\n<html>\n<head>\n");
     out.push_str("<meta charset=\"utf-8\">\n");
     out.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
@@ -313,15 +312,15 @@ impl<'a> Scanner<'a> {
 
     fn read_ident(&mut self) -> &'a str {
         let start = self.pos;
-        if let Some(ch) = self.peek() {
-            if is_ident_start(ch) {
-                self.pos += ch.len_utf8();
-                while let Some(c) = self.peek() {
-                    if is_ident_continue(c) {
-                        self.pos += c.len_utf8();
-                    } else {
-                        break;
-                    }
+        if let Some(ch) = self.peek()
+            && is_ident_start(ch)
+        {
+            self.pos += ch.len_utf8();
+            while let Some(c) = self.peek() {
+                if is_ident_continue(c) {
+                    self.pos += c.len_utf8();
+                } else {
+                    break;
                 }
             }
         }
@@ -497,10 +496,7 @@ fn rewrite_modules_and_ts(source: &str) -> String {
                 continue;
             }
 
-            if at_stmt_start
-                && ident == "interface"
-                && looks_like_ts_interface(source, sc.pos)
-            {
+            if at_stmt_start && ident == "interface" && looks_like_ts_interface(source, sc.pos) {
                 skip_ts_interface(&mut sc);
                 at_stmt_start = true;
                 expr_allowed = true;
@@ -537,12 +533,14 @@ fn rewrite_modules_and_ts(source: &str) -> String {
             // Generic call arguments like `useState<number[]>(...)` or `useRef<HTMLDivElement | null>(null)`
             out.push_str(ident);
             if !is_expr_keyword(ident)
-                && !matches!(ident, "if" | "while" | "for" | "switch" | "catch" | "return")
+                && !matches!(
+                    ident,
+                    "if" | "while" | "for" | "switch" | "catch" | "return"
+                )
                 && sc.peek_byte() == Some(b'<')
+                && let Some(after_generic) = try_skip_call_generic(source, sc.pos)
             {
-                if let Some(after_generic) = try_skip_call_generic(source, sc.pos) {
-                    sc.pos = after_generic;
-                }
+                sc.pos = after_generic;
             }
             at_stmt_start = false;
             expr_allowed = is_expr_keyword(ident);
@@ -581,8 +579,8 @@ fn rewrite_modules_and_ts(source: &str) -> String {
                 at_stmt_start = false;
                 expr_allowed = false;
             }
-            b',' | b':' | b'?' | b'=' | b'!' | b'~' | b'+' | b'-' | b'*' | b'/' | b'%'
-            | b'&' | b'|' | b'^' | b'<' | b'>' => {
+            b',' | b':' | b'?' | b'=' | b'!' | b'~' | b'+' | b'-' | b'*' | b'/' | b'%' | b'&'
+            | b'|' | b'^' | b'<' | b'>' => {
                 out.push(b as char);
                 sc.pos += 1;
                 at_stmt_start = false;
@@ -672,7 +670,11 @@ fn consume_import_stmt(sc: &mut Scanner<'_>) -> String {
     let spec = raw_spec
         .strip_prefix('"')
         .and_then(|s| s.strip_suffix('"'))
-        .or_else(|| raw_spec.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')))
+        .or_else(|| {
+            raw_spec
+                .strip_prefix('\'')
+                .and_then(|s| s.strip_suffix('\''))
+        })
         .unwrap_or(raw_spec);
     sc.skip_ws();
     if sc.peek_byte() == Some(b';') {
@@ -753,10 +755,7 @@ fn parse_named_imports(inner: &str) -> Vec<String> {
     out
 }
 
-fn consume_export_stmt(
-    sc: &mut Scanner<'_>,
-    default_export_name: &mut Option<String>,
-) -> String {
+fn consume_export_stmt(sc: &mut Scanner<'_>, default_export_name: &mut Option<String>) -> String {
     sc.skip_ws();
     let save = sc.pos;
     let next = sc.read_ident();
@@ -912,7 +911,7 @@ fn skip_ts_type_alias(sc: &mut Scanner<'_>) {
     if sc.peek_byte() == Some(b'=') {
         sc.pos += 1;
     }
-    skip_ts_type_expr(sc, &[b';'], true);
+    skip_ts_type_expr(sc, b";", true);
     if sc.peek_byte() == Some(b';') {
         sc.pos += 1;
     }
@@ -1284,7 +1283,7 @@ fn clean_single_param(raw: &str) -> String {
     // Type annotation `: Type`
     if sc.peek_byte() == Some(b':') {
         sc.pos += 1;
-        skip_ts_type_expr(&mut sc, &[b'='], false);
+        skip_ts_type_expr(&mut sc, b"=", false);
     }
     // Keep default value `= expr` if present
     let rest = sc.rest().trim();
@@ -1323,7 +1322,7 @@ fn consume_var_binding_type(sc: &mut Scanner<'_>) -> String {
     sc.skip_ws();
     if sc.peek_byte() == Some(b':') && sc.peek_at(1) != Some(b':') {
         sc.pos += 1;
-        skip_ts_type_expr(sc, &[b'=', b';', b','], true);
+        skip_ts_type_expr(sc, b"=;,", true);
         return format!("{ws}{binding} ");
     }
     sc.pos = after_binding;
@@ -1528,8 +1527,8 @@ fn transpile_js_segment(sc: &mut Scanner<'_>, out: &mut String, stop_on_close_br
                 sc.pos += 2;
                 expr_allowed = true;
             }
-            b'(' | b'[' | b',' | b';' | b':' | b'?' | b'=' | b'!' | b'~' | b'+' | b'-'
-            | b'*' | b'/' | b'%' | b'&' | b'|' | b'^' | b'<' | b'>' => {
+            b'(' | b'[' | b',' | b';' | b':' | b'?' | b'=' | b'!' | b'~' | b'+' | b'-' | b'*'
+            | b'/' | b'%' | b'&' | b'|' | b'^' | b'<' | b'>' => {
                 out.push(b as char);
                 sc.pos += 1;
                 expr_allowed = true;
@@ -1639,7 +1638,10 @@ fn parse_jsx_element(sc: &mut Scanner<'_>) -> String {
         }
     }
     let tag_name = &src[tag_start..sc.pos];
-    let tag_expr = if tag_name.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+    let tag_expr = if tag_name
+        .as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_lowercase)
         && !tag_name.contains('.')
     {
         js_string_literal(tag_name)
@@ -1939,7 +1941,10 @@ fn decode_html_entities(input: &str) -> String {
 }
 
 fn decode_entity(entity: &str) -> Option<String> {
-    if let Some(hex) = entity.strip_prefix("#x").or_else(|| entity.strip_prefix("#X")) {
+    if let Some(hex) = entity
+        .strip_prefix("#x")
+        .or_else(|| entity.strip_prefix("#X"))
+    {
         let code = u32::from_str_radix(hex, 16).ok()?;
         return char::from_u32(code).map(|c| c.to_string());
     }
@@ -2043,8 +2048,8 @@ fn strip_post_jsx_ts(source: &str) -> String {
                 sc.pos += 1;
                 expr_allowed = false;
             }
-            b'(' | b'[' | b'{' | b'}' | b',' | b';' | b':' | b'?' | b'=' | b'!' | b'~'
-            | b'+' | b'-' | b'*' | b'/' | b'%' | b'&' | b'|' | b'^' | b'<' | b'>' => {
+            b'(' | b'[' | b'{' | b'}' | b',' | b';' | b':' | b'?' | b'=' | b'!' | b'~' | b'+'
+            | b'-' | b'*' | b'/' | b'%' | b'&' | b'|' | b'^' | b'<' | b'>' => {
                 out.push(b as char);
                 sc.pos += 1;
                 expr_allowed = true;
@@ -3468,7 +3473,9 @@ export default function Demo(props) {
         let js = transpile_react(src);
         assert!(js.contains("__h(__Fragment, null,"));
         assert!(js.contains("__h(Card.Header, Object.assign({}, {\"title\": \"Hello & Welcome\", \"disabled\": true}, props))"));
-        assert!(js.contains("__h(\"div\", {\"className\": \"box\"}, __h(\"span\", null, \"Body\"))"));
+        assert!(
+            js.contains("__h(\"div\", {\"className\": \"box\"}, __h(\"span\", null, \"Body\"))")
+        );
         assert!(!js.contains("/* comment */"));
     }
 
@@ -3484,7 +3491,9 @@ export default function Check({ a, b, items }) {
 "#;
         let js = transpile_react(src);
         assert!(js.contains("a < b && items.length <= 10 && a < 5"));
-        assert!(js.contains("a < b ? __h(\"span\", null, \"less\") : __h(\"span\", null, \"more\")"));
+        assert!(
+            js.contains("a < b ? __h(\"span\", null, \"less\") : __h(\"span\", null, \"more\")")
+        );
         assert!(js.contains("/<div>/g"));
     }
 

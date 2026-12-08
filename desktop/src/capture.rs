@@ -435,16 +435,16 @@ fn inject_base_href(html: &str, base_url: &str) -> String {
         return html.to_string();
     }
     let tag = format!("<base href=\"{}\">", escape_attr(base_url));
-    if let Some(head_start) = lower.find("<head") {
-        if let Some(rel_end) = html[head_start..].find('>') {
-            let insert_at = head_start + rel_end + 1;
-            let mut out = String::with_capacity(html.len() + tag.len() + 1);
-            out.push_str(&html[..insert_at]);
-            out.push('\n');
-            out.push_str(&tag);
-            out.push_str(&html[insert_at..]);
-            return out;
-        }
+    if let Some(head_start) = lower.find("<head")
+        && let Some(rel_end) = html[head_start..].find('>')
+    {
+        let insert_at = head_start + rel_end + 1;
+        let mut out = String::with_capacity(html.len() + tag.len() + 1);
+        out.push_str(&html[..insert_at]);
+        out.push('\n');
+        out.push_str(&tag);
+        out.push_str(&html[insert_at..]);
+        return out;
     }
     html.to_string()
 }
@@ -548,7 +548,11 @@ pub fn import_url(
         let page = {
             let state = app.state::<AppState>();
             let host = state.host.lock().map_err(|e| e.to_string())?;
-            host.call(Caller::Ui, "pages.set_html", json!({ "id": id, "html": html }))?
+            host.call(
+                Caller::Ui,
+                "pages.set_html",
+                json!({ "id": id, "html": html }),
+            )?
         };
         let _ = app.emit(VAULT_CHANGED, ());
         return Ok(ImportUrlResult {
@@ -672,10 +676,14 @@ mod tests {
             assert!(!is_blocked_ip(ip), "{ok} should be allowed");
         }
         assert!(validate_public_url(&reqwest::Url::parse("file:///etc/passwd").unwrap()).is_err());
-        assert!(validate_public_url(&reqwest::Url::parse("http://localhost:8080/").unwrap()).is_err());
+        assert!(
+            validate_public_url(&reqwest::Url::parse("http://localhost:8080/").unwrap()).is_err()
+        );
         assert!(validate_public_url(&reqwest::Url::parse("http://127.0.0.1/").unwrap()).is_err());
         assert!(validate_public_url(&reqwest::Url::parse("http://[::1]/").unwrap()).is_err());
-        assert!(validate_public_url(&reqwest::Url::parse("https://93.184.216.34/a").unwrap()).is_ok());
+        assert!(
+            validate_public_url(&reqwest::Url::parse("https://93.184.216.34/a").unwrap()).is_ok()
+        );
     }
 
     #[test]

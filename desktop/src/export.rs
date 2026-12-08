@@ -6,8 +6,8 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use herbarium_core::assets::inline_for_export;
 use herbarium_core::Highlight;
+use herbarium_core::assets::inline_for_export;
 use herbarium_core::content::PAGE_LINK_PREFIX;
 use herbarium_core::rewrite::rewrite_attrs;
 use herbarium_core::vault;
@@ -247,7 +247,10 @@ fn render_highlights_section(highlights: &[Highlight]) -> String {
             out.push_str(" <span class=\"hl-recall\">Recall</span>");
         }
         if !h.note.trim().is_empty() {
-            out.push_str(&format!("\n<p class=\"hl-note\">{}</p>", escape(h.note.trim())));
+            out.push_str(&format!(
+                "\n<p class=\"hl-note\">{}</p>",
+                escape(h.note.trim())
+            ));
         }
         out.push_str("\n</div>\n");
     }

@@ -164,7 +164,7 @@ impl Extension for Highlights {
                         });
                     }
                 }
-                out.sort_by(|a, b| b.highlight.at.cmp(&a.highlight.at));
+                out.sort_by_key(|a| std::cmp::Reverse(a.highlight.at));
                 Ok(out)
             },
         ))?;
