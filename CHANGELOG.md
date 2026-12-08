@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-08
+
 ### Added
 - Offline React / JSX / TSX artifact import: Claude and ChatGPT React artifacts (`application/vnd.ant.react`, `jsx`, `tsx`) are now transpiled ahead of time into self-contained offline HTML with an embedded lightweight React-compatible runtime, `lucide-react` icon fallback, utility styles and an error boundary — running cleanly under strict offline CSP with no `eval`.
 - Active Recall (Cloze) on any highlight: mark any highlighted passage as Cloze from the floating selection bar or the details panel (`recall: true` in the sidecar, leaving the original `.html` untouched). In Quiz mode and FSRS review sessions, Cloze highlights mask automatically and reveal on click without reloading the page.
@@ -255,7 +257,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - In-app updates require a signing key pair on the repository (`HERBARIUM_UPDATER_PUBLIC_KEY` variable and `TAURI_SIGNING_PRIVATE_KEY` secret); without them the check reports the missing key and installs must come from the releases page.
 - No sync, mobile app, Markdown notes, page linking, or plugin loader yet — the extension API is in place, but the WASM runtime that would load third-party extensions is future work.
 
-[Unreleased]: https://github.com/abdoufermat5/herbarium/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/abdoufermat5/herbarium/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/abdoufermat5/herbarium/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/abdoufermat5/herbarium/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/abdoufermat5/herbarium/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/abdoufermat5/herbarium/compare/v0.5.0...v0.6.0
