@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-08
+
 ### Added
 - Find in page (`Ctrl+F` / `⌘F`, `F3` / `Shift+F3`) while viewing any saved page: floating search bar with live match count, case-sensitive and whole-word toggles, smooth scroll-to-match, toolbar trigger and command palette entry. Matches highlight cleanly inside the sandboxed page without interfering with user highlights or revealing hidden quiz answers, and keyboard shortcuts forward seamlessly even when focus is inside the page.
 - Project website at [herbarium.abdoufermat.dev](https://herbarium.abdoufermat.dev), linked from the README and set as the homepage in the Flatpak metainfo, the Snap Store listing and the browser extension.
@@ -242,7 +244,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - In-app updates require a signing key pair on the repository (`HERBARIUM_UPDATER_PUBLIC_KEY` variable and `TAURI_SIGNING_PRIVATE_KEY` secret); without them the check reports the missing key and installs must come from the releases page.
 - No sync, mobile app, Markdown notes, page linking, or plugin loader yet — the extension API is in place, but the WASM runtime that would load third-party extensions is future work.
 
-[Unreleased]: https://github.com/abdoufermat5/herbarium/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/abdoufermat5/herbarium/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/abdoufermat5/herbarium/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/abdoufermat5/herbarium/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/abdoufermat5/herbarium/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/abdoufermat5/herbarium/compare/v0.4.2...v0.5.0
