@@ -127,17 +127,21 @@
             {/if}
           </div>
         {/if}
-        <div class="actions">
-          {#if growth.mature || growth.next}
-            <button class="btn btn-primary" onclick={primary}>
-              {growth.mature ? t("paths.view.again") : t("paths.view.continue", { title: nextTitle ?? "" })}
+        {#if rows.length > 0}
+          <div class="actions">
+            {#if growth.mature || growth.next}
+              <button class="btn btn-primary primary-cta" onclick={primary}>
+                <span class="ellipsis">
+                  {growth.mature ? t("paths.view.again") : t("paths.view.continue", { title: nextTitle ?? "" })}
+                </span>
+              </button>
+            {/if}
+            <button class="btn" onclick={() => openPlantPath({ pathId: path.id })}>
+              <Icon name="list-checks" size={14} />
+              {t("paths.view.addPages")}
             </button>
-          {/if}
-          <button class="btn" onclick={() => openPlantPath({ pathId: path.id })}>
-            <Icon name="list-checks" size={14} />
-            {t("paths.view.addPages")}
-          </button>
-        </div>
+          </div>
+        {/if}
       </header>
 
       <div class="hero">
@@ -272,6 +276,13 @@
     flex-wrap: wrap;
     gap: 8px;
   }
+  .primary-cta {
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .primary-cta .ellipsis {
+    min-width: 0;
+  }
   .planted {
     margin-top: 14px;
     animation: planted-in var(--t-enter) var(--ease-out) both;
@@ -310,6 +321,10 @@
       grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
       gap: 32px;
     }
+    .stage {
+      position: sticky;
+      top: 24px;
+    }
   }
 
   .stage {
@@ -321,8 +336,10 @@
     min-height: 400px;
     padding: 24px 16px 20px;
     border: 1px solid var(--border);
-    border-radius: 12px;
-    background: radial-gradient(ellipse 60% 55% at 50% 58%, var(--glow), transparent 70%);
+    border-radius: var(--radius-lg);
+    background:
+      radial-gradient(ellipse 60% 55% at 50% 58%, var(--glow), transparent 70%),
+      var(--surface);
     overflow: hidden;
   }
   .tree {
@@ -364,9 +381,11 @@
   }
   .grown {
     position: absolute;
-    top: 18px;
+    top: 0;
     left: 0;
     right: 0;
+    padding: 18px 16px 28px;
+    background: linear-gradient(to bottom, var(--surface) 45%, transparent);
     text-align: center;
     pointer-events: none;
     animation: grown-in var(--t-enter) var(--ease-out) both;
@@ -414,11 +433,13 @@
   .step::before {
     content: "";
     position: absolute;
-    left: 20px;
+    left: 19.5px;
     top: 0;
     bottom: 0;
     width: 1px;
     background: var(--border-strong);
+    z-index: 1;
+    pointer-events: none;
   }
   .step:first-child::before {
     top: 50%;
@@ -458,6 +479,8 @@
     scale: 1;
   }
   .node {
+    position: relative;
+    z-index: 2;
     flex: none;
     display: grid;
     place-items: center;
@@ -485,16 +508,20 @@
   }
   .num {
     flex: none;
-    min-width: 14px;
+    min-width: 20px;
     font-family: var(--mono);
     font-variation-settings: var(--font-mono-settings);
     font-size: var(--fs-2xs);
+    font-variant-numeric: tabular-nums;
     color: var(--muted);
     text-align: right;
   }
   .title {
     flex: 1;
     min-width: 0;
+  }
+  .read .title {
+    color: var(--text-soft);
   }
   .missing .title {
     text-decoration: line-through;

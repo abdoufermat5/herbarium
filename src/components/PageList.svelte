@@ -914,9 +914,9 @@
                     {:else if p.note}
                       <span class="note">{@render marked(p.note)}</span>
                     {/if}
-                    {#if app.layout === "grid" || p.folder || p.tags.length > 0}
+                    {#if app.layout === "grid" || (p.folder && p.folder !== app.folderFilter) || p.tags.length > 0}
                       <span class="meta">
-                        {#if p.folder}
+                        {#if p.folder && p.folder !== app.folderFilter}
                           <button
                             type="button"
                             class="loc chip-link"
@@ -924,7 +924,7 @@
                             title={t("list.showFolder", { folder: p.folder })}
                             onclick={() => void showFolder(p.folder!)}
                           >
-                            <Icon name="folder" size={11} />{p.folder}
+                            <Icon name="folder" size={11} /><span class="ellipsis">{p.folder}</span>
                           </button>
                         {/if}
                         {#each p.tags.slice(0, 3) as tag (tag)}
@@ -1110,6 +1110,7 @@
     align-items: flex-end;
     justify-content: space-between;
     gap: 24px;
+    flex-wrap: wrap;
   }
   .head-text {
     min-width: 0;
@@ -1166,12 +1167,16 @@
   }
   .search input {
     width: 100%;
+    height: 32px;
+    padding-top: 0;
+    padding-bottom: 0;
     padding-left: 32px;
     padding-right: 40px;
     background: var(--surface);
   }
   .save-name {
     width: 200px;
+    height: 32px;
   }
   .slash {
     position: absolute;
@@ -1199,7 +1204,6 @@
     align-items: center;
     gap: 10px;
     padding: 10px 12px;
-    margin-bottom: -8px;
     border: 1px solid var(--danger);
     border-radius: var(--radius-sm);
     background: var(--danger-soft);
@@ -1314,6 +1318,9 @@
     border-color: var(--border-hover);
     box-shadow: var(--shadow);
   }
+  .grid:not(.list) .page {
+    overflow: hidden;
+  }
   .grid:not(.list) .page:hover {
     transform: translateY(-2px);
   }
@@ -1370,6 +1377,9 @@
     padding: 14px 16px 16px;
     text-align: left;
     border-radius: inherit;
+  }
+  .grid:not(.list) .page-open {
+    border-radius: 0;
   }
   /* The grid shows the page itself; the icon lives in its preview. */
   .grid:not(.list) .thumb {
@@ -1448,21 +1458,37 @@
     align-items: center;
     gap: 4px;
     margin-right: 2px;
+    max-width: 140px;
+    min-width: 0;
     font-size: var(--fs-xs);
     color: var(--muted);
+  }
+  .loc :global(svg) {
+    flex: none;
   }
   .chip-link {
     pointer-events: auto;
     cursor: pointer;
+  }
+  button.loc.chip-link {
+    padding: 0;
     border: none;
     background: none;
     font: inherit;
+    font-size: var(--fs-xs);
   }
-  .chip-link:hover {
+  button.loc.chip-link:hover {
     color: var(--leaf);
   }
-  button.chip {
-    padding: 1px 6px;
+  button.chip.chip-link {
+    border: none;
+    font-family: inherit;
+  }
+  button.chip.chip-link:not([data-color]):hover {
+    color: var(--leaf);
+  }
+  button.chip.chip-link[data-color]:hover {
+    filter: brightness(0.94);
   }
   .page-side {
     position: absolute;
@@ -1585,6 +1611,10 @@
     transform: none;
     pointer-events: auto;
   }
+  .grid:not(.list) .due,
+  .grid:not(.list) .quick .btn {
+    box-shadow: var(--shadow);
+  }
   .quick .btn {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -1599,6 +1629,9 @@
   .grid.list {
     grid-template-columns: 1fr;
     gap: 0;
+  }
+  .toolbar + .stage .grid.list,
+  .toolbar + .grid.list {
     margin-top: -24px;
   }
   .list .page {
@@ -1651,23 +1684,44 @@
     font-size: var(--fs-2xs);
   }
   .list .page-side {
-    position: static;
+    display: contents;
+  }
+  .list .check {
+    order: -1;
+    position: relative;
+    z-index: 2;
     flex: none;
-    gap: 10px;
-    padding-right: 4px;
+    margin: 0 0 0 6px;
+    background: transparent;
+  }
+  .list .leaf-col {
+    position: relative;
+    z-index: 2;
+    flex: none;
+    margin-right: 10px;
   }
   .list .due-slot {
+    position: relative;
+    z-index: 2;
+    flex: none;
     width: 124px;
+    margin-right: 10px;
   }
   .list .quick {
     position: static;
     flex: none;
     transform: none;
     padding-right: 8px;
+    opacity: 0.35;
+    pointer-events: auto;
+  }
+  .list .page:hover .quick,
+  .list .page:focus-within .quick {
+    opacity: 1;
   }
 
   .skel {
-    height: 168px;
+    height: 248px;
     border-radius: var(--radius);
     border: 1px solid var(--border);
     background: var(--surface);
@@ -1695,9 +1749,7 @@
   }
   .preview {
     height: 120px;
-    margin: -1px -1px 0;
     border-bottom: 1px solid var(--border);
-    border-radius: var(--radius) var(--radius) 0 0;
     overflow: hidden;
     color: var(--text);
     pointer-events: none;

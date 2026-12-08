@@ -224,9 +224,11 @@
     const wrap = heatWrap?.getBoundingClientRect();
     if (!wrap) return;
     const box = el.getBoundingClientRect();
+    const rawX = box.left - wrap.left + box.width / 2;
+    const pad = Math.min(72, wrap.width / 2);
     tip = {
       text: `${fmtDay(cell.day)} · ${plural(cell.count, "review")}`,
-      x: box.left - wrap.left + box.width / 2,
+      x: Math.max(pad, Math.min(wrap.width - pad, rawX)),
       y: box.top - wrap.top,
     };
   }
@@ -410,7 +412,7 @@
                 <span class="resched" role="group" aria-label={t("review.reschedule")}>
                   <PresetButtons onpick={(m) => reschedule(p.id, m)} disabled={busyId === p.id} />
                 </span>
-                <button class="btn btn-sm btn-primary" onclick={() => void openPage(p.id)}>
+                <button class="btn btn-sm" onclick={() => void openPage(p.id)}>
                   {t("common.open")}
                 </button>
               </span>
@@ -517,7 +519,7 @@
                 role="listitem"
                 aria-label={`${fmtDay(day.day)}: ${plural(day.count, "page")}`}
               >
-                <span class="bar-count" aria-hidden="true">{day.count}</span>
+                <span class="bar-count" class:zero={day.count === 0} aria-hidden="true">{day.count}</span>
                 <span class="bar-track" aria-hidden="true">
                   <span class="bar" style:height={barHeight(day.count)} style:--k={k}></span>
                 </span>
@@ -639,6 +641,7 @@
     display: flex;
     flex-direction: column;
     gap: 24px;
+    container: review / inline-size;
   }
 
   .head {
@@ -687,7 +690,7 @@
     justify-content: space-between;
     gap: 6px;
     padding: 12px 18px;
-    box-shadow: -1px 0 0 var(--border);
+    box-shadow: -1px 0 0 var(--border), 0 -1px 0 var(--border);
   }
   .stat-l {
     font-size: var(--fs-2xs);
@@ -707,7 +710,8 @@
     font-variant-numeric: tabular-nums;
   }
   .stat-n.zero {
-    color: var(--faint, var(--muted));
+    color: var(--muted);
+    opacity: 0.45;
   }
   .stat-n.hot {
     color: var(--danger);
@@ -831,15 +835,45 @@
   .resched {
     display: flex;
     gap: 4px;
+    opacity: 0.72;
+    transition: opacity var(--t-fast) var(--ease-out);
+  }
+  .row:hover .resched,
+  .row:focus-within .resched {
+    opacity: 1;
   }
 
   /* ---------------------------------------------------------------- history */
 
   .hist {
-    padding: 4px 8px 16px 52px;
+    margin: 0 8px 14px 52px;
+    padding: 10px 14px;
     display: flex;
     flex-direction: column;
     gap: 8px;
+    background: var(--raised);
+    border-left: 2px solid var(--border-strong);
+    border-radius: var(--radius-xs);
+  }
+
+  @container review (max-width: 780px) {
+    .row-main {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+      padding-right: 0;
+    }
+    .row-open {
+      padding-bottom: 4px;
+    }
+    .side {
+      flex-wrap: wrap;
+      padding: 0 8px 12px 52px;
+      gap: 8px;
+    }
+    .hist {
+      margin-left: 8px;
+    }
   }
   .hist-count {
     font-size: var(--fs-xs);
@@ -934,10 +968,12 @@
     align-items: flex-end;
     gap: 6px;
     min-height: 132px;
+    overflow-x: auto;
+    padding-bottom: 2px;
   }
   .bar-col {
     flex: 1;
-    min-width: 0;
+    min-width: 34px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -949,11 +985,15 @@
     font-size: var(--fs-2xs);
     color: var(--muted);
   }
+  .bar-count.zero {
+    opacity: 0.4;
+  }
   .bar-track {
     width: 100%;
     height: 92px;
     display: flex;
     align-items: flex-end;
+    border-bottom: 1px solid var(--border);
   }
   .bar {
     width: 100%;
@@ -990,7 +1030,7 @@
   }
   .fc-side {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 20px;
     flex-wrap: wrap;
   }
@@ -1161,9 +1201,18 @@
     font-weight: 400;
     color: var(--text);
   }
+  .fc-table thead th:last-child,
+  .fc-table td {
+    text-align: right;
+  }
+  .fc-table tbody tr:last-child th,
+  .fc-table tbody tr:last-child td {
+    border-bottom: none;
+  }
   .fc-table td {
     font-family: var(--mono);
     font-variation-settings: var(--font-mono-settings);
+    font-variant-numeric: tabular-nums;
     color: var(--muted);
   }
 

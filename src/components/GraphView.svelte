@@ -880,7 +880,10 @@
       hovered = hit;
       invalidate();
     }
-    tip = p;
+    tip = {
+      x: Math.max(12, Math.min(p.x + 14, Math.max(12, size.w - 272))),
+      y: Math.max(12, Math.min(p.y + 14, Math.max(12, size.h - 68))),
+    };
     (e.currentTarget as HTMLElement).style.cursor = hit !== null ? "pointer" : "";
   }
 
@@ -960,6 +963,7 @@
       if (i === undefined) return;
       if (selected === i) void openPage(items[i].id);
       else focusNode(i);
+      query = "";
     } else if (e.key === "Escape" && query) {
       e.preventDefault();
       e.stopPropagation();
@@ -1128,7 +1132,7 @@
               aria-selected={n === activeMatch}
               class:active={n === activeMatch}
             >
-              <button type="button" tabindex="-1" onmousedown={(e) => e.preventDefault()} onclick={() => focusNode(i)}>
+              <button type="button" tabindex="-1" onmousedown={(e) => e.preventDefault()} onclick={() => { focusNode(i); query = ""; }}>
                 <span class="dot" style={`background:${groups[items[i].group]?.css}`}></span>
                 <span class="title">{items[i].title}</span>
                 <span class="meta">{t("graph.degree", { count: items[i].near.length })}</span>
@@ -1219,8 +1223,8 @@
               <ul>
                 {#each part.list as n (n.index)}
                   <li>
-                    <button type="button" onclick={() => focusNode(n.index)}>
-                      <span class="dot" style={`background:${n.color}`}></span>{n.title}
+                    <button type="button" onclick={() => focusNode(n.index)} title={n.title}>
+                      <span class="dot" style={`background:${n.color}`}></span><span class="ellipsis">{n.title}</span>
                     </button>
                   </li>
                 {/each}
@@ -1233,7 +1237,7 @@
     {/if}
 
     {#if hovered !== null && hovered !== selected && items[hovered] && !dragging}
-      <div class="tip" style={`left:${tip.x + 14}px;top:${tip.y + 14}px`} role="tooltip">
+      <div class="tip" style={`left:${tip.x}px;top:${tip.y}px`} role="tooltip">
         <strong>{items[hovered].title}</strong>
         <span>{groups[items[hovered].group]?.label} · {t("graph.degree", { count: items[hovered].near.length })}</span>
       </div>
@@ -1275,6 +1279,7 @@
     flex-wrap: wrap;
   }
   .head h1 {
+    font-size: var(--fs-3xl);
     margin: 4px 0 0;
   }
   .sub {
@@ -1289,6 +1294,8 @@
     gap: 6px;
     font-size: var(--fs-sm);
     color: var(--text-soft);
+    cursor: pointer;
+    user-select: none;
   }
 
   .stage {
@@ -1328,6 +1335,7 @@
     position: absolute;
     top: 12px;
     left: 12px;
+    z-index: 3;
     width: min(300px, calc(100% - 120px));
   }
   .search {
@@ -1389,7 +1397,8 @@
   .lists button:hover {
     background: var(--accent-soft);
   }
-  .matches .title {
+  .matches .title,
+  .lists button .ellipsis {
     flex: 1;
     min-width: 0;
     overflow: hidden;
@@ -1614,13 +1623,16 @@
   }
   .vkey {
     position: absolute;
-    top: 12px;
-    right: 12px;
+    top: 54px;
+    left: 12px;
+    z-index: 1;
+    max-width: calc(100% - 24px);
     margin: 0;
     padding: 6px 10px;
     list-style: none;
     display: flex;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 6px 12px;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm);
     background: var(--surface);
@@ -1630,7 +1642,7 @@
     animation: vkey-in var(--t-enter) var(--ease-out) backwards;
   }
   .vkey.beside {
-    right: 314px;
+    max-width: calc(100% - 326px);
   }
   .vkey li {
     display: flex;

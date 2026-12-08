@@ -6,7 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
+- Find in page (`Ctrl+F` / `⌘F`, `F3` / `Shift+F3`) while viewing any saved page: floating search bar with live match count, case-sensitive and whole-word toggles, smooth scroll-to-match, toolbar trigger and command palette entry. Matches highlight cleanly inside the sandboxed page without interfering with user highlights or revealing hidden quiz answers, and keyboard shortcuts forward seamlessly even when focus is inside the page.
 - Project website at [herbarium.abdoufermat.dev](https://herbarium.abdoufermat.dev), linked from the README and set as the homepage in the Flatpak metainfo, the Snap Store listing and the browser extension.
+
+### Changed
+- Polished visual hierarchy across light and dark themes: ordered dark surface elevation, warm light-mode shadows, visible keyboard focus rings, consistent button/input heights and readable keycaps inside primary buttons.
+- Streamlined the reader chrome: header tags cap at 3 with a `+N` overflow chip, toolbar actions are grouped cleanly, the review bar stays readable on narrow panes, Focus mode adds a floating "Exit focus" pill and the inspector uses tighter, separated sections.
+- Refined the shell and views: command palette backdrop blur, visible match highlights and clear/loading indicators; de-cluttered Review queue rows with responsive stacking; sticky tree stage in Reading Paths; and calmer per-row purge controls in Trash.
+
+### Fixed
+- Library tag chips no longer lose their pill styling due to `.chip-link` CSS specificity, card thumbnails no longer clip borders or expose corner seams when selected, and list-view selection checkboxes align cleanly on the left.
+- Restored display heading size on the Graph view, prevented the vitality legend from overlapping search when the details panel opens, and clamped hover tooltips inside the canvas.
+- Fixed no-op hover states in the title bar and sidebar empty-path card, invisible sidebar focus outlines, disabled dropdown item styling, iframe reload white flash in dark mode, highlight toolbar clipping near the top edge, and cross-section filtering in the shortcuts dialog.
 
 ## [0.7.0] - 2026-11-07
 

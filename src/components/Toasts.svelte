@@ -182,8 +182,8 @@
     overflow: hidden;
     border-radius: var(--radius);
     background: var(--surface);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-lg);
     touch-action: pan-y;
     user-select: none;
     transform-origin: 50% 100%;
@@ -203,6 +203,7 @@
   .toast.error {
     --accent-soft: var(--danger-soft);
     --accent-ink: var(--danger);
+    border-color: var(--danger-border);
   }
   .toast.dragging {
     transition: none;
@@ -258,15 +259,25 @@
   }
   .toast-action {
     flex: none;
-    padding: 4px 9px;
-    border-radius: var(--radius-xs);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 28px;
+    padding: 0 10px;
+    border-radius: var(--radius-sm);
     border: 1px solid var(--border-strong);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
     font-size: var(--fs-sm);
+    font-weight: 500;
     color: var(--text);
-    transition: background-color var(--t-fast) var(--ease-out);
+    transition:
+      background-color var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out);
   }
   .toast-action:hover {
     background: var(--sunken);
+    border-color: var(--border-hover);
   }
   .toast-x {
     flex: none;

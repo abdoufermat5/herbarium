@@ -94,7 +94,7 @@
     const mod = e.metaKey || e.ctrlKey;
 
     // Command palette — works even while typing.
-    if (mod && e.key.toLowerCase() === "k") {
+    if (mod && e.key.toLowerCase() === "k" && app.config?.vaultPath) {
       e.preventDefault();
       app.paletteOpen = !app.paletteOpen;
       return;
@@ -155,7 +155,7 @@
       return;
     }
 
-    if (e.key === "/") {
+    if (e.key === "/" && !mod && !e.altKey) {
       const input = document.getElementById("page-search") as HTMLInputElement | null;
       if (input) {
         e.preventDefault();
@@ -175,7 +175,7 @@
       return;
     }
 
-    if (e.key.toLowerCase() === "i") {
+    if (e.key.toLowerCase() === "i" && !mod && !e.altKey && !e.shiftKey) {
       if (app.readId) {
         app.inspectorOpen = !app.inspectorOpen;
       } else if (!app.importOpen && !app.paletteOpen) {
@@ -193,13 +193,27 @@
     app.importOpen;
     app.paletteOpen;
     app.ai;
+    app.aiImportOpen;
+    app.healthOpen;
+    app.lookEdit;
+    app.plant;
     shortcutsOpen;
     if (!focusSeen) {
       focusSeen = true;
       return;
     }
     void tick().then(() => {
-      if (app.importOpen || app.paletteOpen || app.ai || shortcutsOpen) return;
+      if (
+        app.importOpen ||
+        app.paletteOpen ||
+        app.ai ||
+        app.aiImportOpen ||
+        app.healthOpen ||
+        app.lookEdit ||
+        app.plant ||
+        shortcutsOpen
+      )
+        return;
       const a = document.activeElement;
       if (a && a !== document.body && a.isConnected && !a.closest("[inert]")) return;
       // Stay in the view that was opened: falling back to the sidebar put the
@@ -384,7 +398,7 @@
 
 <div
   class="window"
-  inert={app.importOpen || app.paletteOpen || !!app.ai || shortcutsOpen || !!confirmState.pending || !!folderPickerState.pending || !!app.plant}
+  inert={app.importOpen || app.paletteOpen || !!app.ai || app.aiImportOpen || app.healthOpen || !!app.lookEdit || shortcutsOpen || !!confirmState.pending || !!folderPickerState.pending || !!app.plant}
 >
 <TitleBar />
 <div class="content">
@@ -441,20 +455,24 @@
   <Thumbnailer />
 {/if}
 {#if app.healthOpen}
-  {#await loadHealthDialog() then Dialog}<Dialog />{/await}
+  <div inert={app.paletteOpen || shortcutsOpen || !!confirmState.pending || !!folderPickerState.pending}>
+    {#await loadHealthDialog() then Dialog}<Dialog />{/await}
+  </div>
 {/if}
 {#if app.lookEdit}
-  {#key app.lookEdit}
-    <LookDialog />
-  {/key}
+  <div inert={app.paletteOpen || shortcutsOpen || !!confirmState.pending || !!folderPickerState.pending}>
+    {#key app.lookEdit}
+      <LookDialog />
+    {/key}
+  </div>
 {/if}
 {#if app.ai}
-  <div inert={app.paletteOpen || !!confirmState.pending}>
+  <div inert={app.paletteOpen || shortcutsOpen || !!confirmState.pending}>
     {#await loadAiPanel() then Panel}<Panel start={app.ai} />{/await}
   </div>
 {/if}
 {#if app.aiImportOpen}
-  <div inert={app.paletteOpen || !!confirmState.pending}>
+  <div inert={app.paletteOpen || shortcutsOpen || !!confirmState.pending || !!folderPickerState.pending}>
     {#await loadAiImportDialog() then Dialog}<Dialog />{/await}
   </div>
 {/if}
@@ -465,7 +483,7 @@
 {/if}
 
 {#if app.plant}
-  <div inert={app.paletteOpen || !!confirmState.pending || !!folderPickerState.pending}>
+  <div inert={app.paletteOpen || shortcutsOpen || !!confirmState.pending || !!folderPickerState.pending}>
     {#await loadPlantPathDialog() then Dialog}<Dialog />{/await}
   </div>
 {/if}

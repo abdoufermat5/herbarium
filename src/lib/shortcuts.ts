@@ -133,6 +133,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: "zoomIn", section: "editor", context: "reader", action: "shortcuts.action.zoomIn", keys: [{ mod: "=" }] },
   { id: "zoomOut", section: "editor", context: "reader", action: "shortcuts.action.zoomOut", keys: [{ mod: "-" }] },
   { id: "zoomReset", section: "editor", context: "reader", action: "shortcuts.action.zoomReset", keys: [{ mod: "0" }] },
+  { id: "findInPage", section: "editor", context: "reader", action: "shortcuts.action.findInPage", keys: [{ mod: "F" }] },
   { id: "save", section: "editor", context: "editor", action: "shortcuts.action.save", keys: [{ mod: "S" }] },
   { id: "undo", section: "editor", context: "editor", action: "shortcuts.action.undo", keys: [{ mod: "Z" }] },
   { id: "redo", section: "editor", context: "editor", action: "shortcuts.action.redo", keys: [{ mod: "Shift+Z" }, { mod: "Y" }] },

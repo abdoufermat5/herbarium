@@ -275,7 +275,7 @@
 
   /** Four weeks of reviews as a small heatmap: none, then three rising sages. */
   function dayTint(count: number): string {
-    if (count <= 0) return "var(--border)";
+    if (count <= 0) return "var(--sunken)";
     if (count === 1) return "var(--c-sage-soft)";
     if (count === 2) return "color-mix(in srgb, var(--c-sage) 55%, var(--c-sage-soft))";
     return "var(--c-sage)";
@@ -515,8 +515,9 @@
                   </span>
                   <span class="grove-name ellipsis">{tree.name}</span>
                   <span class="grove-meta">
-                    <span>{t(`tree.stage.${tree.stage}` as MessageKey)}</span>
-                    <span>{t("today.grove.read", { read: tree.read, total: tree.total })}</span>
+                    <span class="ellipsis">{t(`tree.stage.${tree.stage}` as MessageKey)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span class="grove-count">{t("today.grove.read", { read: tree.read, total: tree.total })}</span>
                   </span>
                 </button>
               {/each}
@@ -783,10 +784,8 @@
     font-size: var(--fs-sm);
     color: var(--muted);
   }
-  .review .due-list {
-    margin-top: auto;
-  }
   .caught {
+    flex: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -811,7 +810,7 @@
   .streak-n {
     font-family: var(--mono);
     font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-4xl);
+    font-size: var(--fs-3xl);
     font-weight: 500;
     line-height: 1;
     font-variant-numeric: tabular-nums;
@@ -832,8 +831,9 @@
   .mini-head,
   .mini-grid {
     display: grid;
-    grid-template-columns: repeat(7, 10px);
-    gap: 3px;
+    grid-template-columns: repeat(7, minmax(12px, 1fr));
+    max-width: 196px;
+    gap: 5px;
   }
   .mini-head span {
     font-family: var(--mono);
@@ -843,17 +843,13 @@
     text-align: center;
     color: var(--muted);
   }
-  .mini-grid {
-    grid-auto-rows: 10px;
-  }
   .cell {
-    width: 10px;
-    height: 10px;
-    border-radius: 2px;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 3px;
   }
   .cell.today {
-    outline: 1px solid var(--text-soft);
-    outline-offset: 2px;
+    box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 3px var(--text-soft);
   }
   .longest {
     margin: auto 0 0;
@@ -930,6 +926,10 @@
     color: var(--text);
     font: inherit;
     cursor: pointer;
+    transition: background var(--t-fast) var(--ease-out);
+  }
+  .grove-tree:hover {
+    background: var(--raised);
   }
   /* One continuous ground line: each tree's segment meets its neighbours'. */
   .grove-tree::before {
@@ -961,8 +961,9 @@
     display: flex;
     align-items: baseline;
     justify-content: center;
-    gap: 6px;
+    gap: 5px;
     max-width: 100%;
+    min-width: 0;
     margin-top: 2px;
     font-family: var(--mono);
     font-variation-settings: var(--font-mono-settings);
@@ -971,10 +972,13 @@
     color: var(--muted);
     white-space: nowrap;
   }
+  .grove-count {
+    flex: none;
+  }
   .grove-more {
     align-self: flex-end;
     flex: none;
-    margin: 0 8px 10px;
+    margin: 0 8px 8px;
     padding: 5px 10px;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
@@ -982,6 +986,9 @@
     color: var(--text-soft);
     font-size: var(--fs-sm);
     cursor: pointer;
+    transition:
+      background var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out);
   }
   .grove-more:hover {
     border-color: var(--border-hover);
@@ -1049,7 +1056,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    width: 100%;
+    width: calc(100% + 16px);
     margin: 0 -8px;
     padding: 6px 8px;
     border: 0;
@@ -1093,6 +1100,10 @@
     gap: 8px;
     min-width: 0;
   }
+  .recent .line > .ellipsis {
+    flex: 1;
+    min-width: 0;
+  }
   .meta {
     display: flex;
     align-items: center;
@@ -1106,9 +1117,9 @@
     font-variation-settings: var(--font-mono-settings);
     font-variant-numeric: tabular-nums;
   }
-  .progress {
-    flex: 1;
-    min-width: 40px;
+  .continue .progress {
+    flex: 0 1 96px;
+    min-width: 48px;
     height: 4px;
     border-radius: 2px;
     background: var(--sunken);

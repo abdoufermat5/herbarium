@@ -17,7 +17,7 @@
   } = $props();
 
   let dialogEl: HTMLDivElement | undefined = $state();
-  let closeBtn: HTMLButtonElement | undefined = $state();
+  let filterEl: HTMLInputElement | undefined = $state();
   const prevFocus = document.activeElement as HTMLElement | null;
 
   // Initial selection only; the user drives it afterwards.
@@ -29,7 +29,7 @@
   const visible = $derived.by(() => {
     const q = filter.trim().toLowerCase();
     return sections
-      .filter((s) => selected === "all" || s.id === selected)
+      .filter((s) => q !== "" || selected === "all" || s.id === selected)
       .map((s) => ({
         ...s,
         items: q
@@ -48,6 +48,10 @@
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
+      if (filter.trim() && document.activeElement === filterEl) {
+        filter = "";
+        return;
+      }
       onclose();
       return;
     }
@@ -67,7 +71,7 @@
   }
 
   onMount(() => {
-    closeBtn?.focus();
+    filterEl?.focus();
     window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("keydown", onKey, true);
@@ -91,7 +95,7 @@
         <h2 id="shortcuts-title" class="display">{t("shortcuts.title")}</h2>
         <p id="shortcuts-hint" class="hint">{t("shortcuts.hint")}</p>
       </div>
-      <button class="btn btn-icon" bind:this={closeBtn} onclick={onclose} aria-label={t("common.close")} title={t("common.close")}>
+      <button class="btn btn-icon" onclick={onclose} aria-label={t("common.close")} title={t("common.close")}>
         <Icon name="x" size={16} />
       </button>
     </header>
@@ -101,6 +105,7 @@
       type="search"
       placeholder={t("shortcuts.filter")}
       aria-label={t("shortcuts.filter")}
+      bind:this={filterEl}
       bind:value={filter}
     />
 
@@ -272,6 +277,7 @@
   }
 
   .what {
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 1px;
@@ -289,9 +295,11 @@
   }
 
   .keys {
-    flex: none;
+    flex: 0 1 auto;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: 5px;
   }
 

@@ -150,7 +150,7 @@
               <div class="body">
                 <span class="title">{titleOf(entry)}</span>
                 <span class="meta">
-                  <span class="loc"><Icon name="folder" size={11} />{folderOf(entry)}</span>
+                  <span class="loc" title={folderOf(entry)}><Icon name="folder" size={11} /><span class="ellipsis">{folderOf(entry)}</span></span>
                   <span class="when">{t("trash.deleted", { when: timeAgo(entry.deletedAt) })}</span>
                 </span>
               </div>
@@ -164,7 +164,7 @@
                   {busyId === entry.id ? t("trash.restoring") : t("trash.restore")}
                 </button>
                 <button
-                  class="btn btn-danger btn-sm"
+                  class="btn btn-ghost btn-sm btn-purge"
                   disabled={busyId !== null || emptying}
                   onclick={() => purge(entry)}
                 >
@@ -192,6 +192,7 @@
     display: flex;
     flex-direction: column;
     gap: 24px;
+    container: trash / inline-size;
   }
 
   .head {
@@ -259,6 +260,10 @@
     align-items: center;
     gap: 16px;
     padding: 14px 18px;
+    transition: background var(--t-fast) var(--ease-out);
+  }
+  .row:hover {
+    background: var(--raised);
   }
   .body {
     min-width: 0;
@@ -286,6 +291,10 @@
     align-items: center;
     gap: 5px;
     min-width: 0;
+    max-width: 240px;
+  }
+  .loc :global(svg) {
+    flex: none;
   }
   .actions {
     flex: none;
@@ -293,8 +302,16 @@
     align-items: center;
     gap: 8px;
   }
+  .btn-purge {
+    color: var(--muted);
+  }
+  .btn-purge:hover:not(:disabled),
+  .btn-purge:focus-visible:not(:disabled) {
+    color: var(--danger);
+    background: var(--danger-soft);
+  }
 
-  @media (max-width: 620px) {
+  @container trash (max-width: 560px) {
     .row {
       flex-direction: column;
       align-items: stretch;

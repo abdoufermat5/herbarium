@@ -37,13 +37,16 @@
   let menuEl: HTMLDivElement | undefined = $state();
 
   const id = `dropdown-${Math.random().toString(36).slice(2, 9)}`;
+  const hasIcons = $derived(items.some((item) => !item.divider && !item.header && !!item.icon));
 
-  function checkPlacement() {
+  function checkPlacement(menuHeight = 220) {
     if (!triggerWrapEl) return;
     const rect = triggerWrapEl.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
-    dropUp = spaceBelow < 220 && spaceAbove > spaceBelow;
+    const edge = 8;
+    const gap = 6;
+    const spaceBelow = window.innerHeight - rect.bottom - edge - gap;
+    const spaceAbove = rect.top - edge - gap;
+    dropUp = spaceBelow < menuHeight && spaceAbove > spaceBelow;
   }
 
   export function toggle() {
@@ -59,7 +62,10 @@
     highlightedIndex = -1;
     open = true;
     void tick().then(() => {
-      menuEl?.focus();
+      if (menuEl) {
+        checkPlacement(menuEl.getBoundingClientRect().height);
+        menuEl.focus();
+      }
     });
   }
 
@@ -184,11 +190,15 @@
             class:active={item.checked}
             disabled={item.disabled}
             onclick={() => handleSelect(item)}
-            onmouseenter={() => (highlightedIndex = idx)}
+            onmouseenter={() => {
+              if (!item.disabled) highlightedIndex = idx;
+            }}
           >
-            {#if item.icon}
+            {#if hasIcons}
               <span class="dropdown-icon" aria-hidden="true">
-                <Icon name={item.icon} size={14} />
+                {#if item.icon}
+                  <Icon name={item.icon} size={14} />
+                {/if}
               </span>
             {/if}
 
@@ -221,6 +231,9 @@
     flex: none;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
     color: var(--muted);
   }
 
@@ -237,12 +250,5 @@
   .dropdown-item.danger.highlighted {
     background: var(--danger-soft);
     color: var(--danger);
-  }
-
-  .dropdown-shortcut {
-    font-size: var(--fs-2xs);
-    color: var(--muted);
-    margin-left: 12px;
-    letter-spacing: 0.02em;
   }
 </style>

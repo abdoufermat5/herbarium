@@ -52,6 +52,7 @@
   import { ICON_CHOICES, tagColor } from "../lib/appearance";
   import ProposalPanel from "./ProposalPanel.svelte";
   import ShareMenu from "./ShareMenu.svelte";
+  import FindBar from "./FindBar.svelte";
   import { prefs, setPref, READER_ZOOMS } from "../lib/prefs.svelte";
   import DropdownMenu, { type DropdownMenuItem } from "./DropdownMenu.svelte";
   import { loadEditors, currentEditor } from "../lib/editors.svelte";
@@ -78,6 +79,9 @@
     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src herbarium: data:; img-src herbarium: data: blob:; media-src herbarium: data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'";
   const DRAFT_CSP_ALLOW =
     "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' herbarium: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://code.jquery.com; style-src 'unsafe-inline' herbarium: https://fonts.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; font-src herbarium: data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; img-src herbarium: https: data: blob:; media-src herbarium: https: data: blob:; connect-src herbarium: https://fonts.googleapis.com https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://code.jquery.com https://esm.sh; worker-src blob: herbarium:; frame-src 'none'; object-src 'none'; form-action 'none'";
+
+  /** Maximum tag chips rendered in the reader header before collapsing into `+N`. */
+  const MAX_HEADER_TAGS = 3;
 
   /** Namespaces a page's saved state lives in. */
   const STORAGE_AREAS = ["local", "personal", "shared"] as const;
@@ -298,6 +302,35 @@
       anchored = new Set(Array.isArray(found) ? found.filter((x): x is string => typeof x === "string") : []);
       return;
     }
+    if (data?.type === "herbarium:find-result") {
+      const d = data as { query?: unknown; total?: unknown; current?: unknown };
+      if (typeof d.total === "number" && typeof d.current === "number") {
+        if (findOpen && findQuery.trim().length > 0) {
+          findTotal = Math.max(0, Math.floor(d.total));
+          findCurrent = Math.max(0, Math.floor(d.current));
+        } else {
+          findTotal = 0;
+          findCurrent = 0;
+        }
+      }
+      return;
+    }
+    if (data?.type === "herbarium:find-open") {
+      const d = data as { selection?: unknown };
+      const sel =
+        typeof d.selection === "string" && d.selection.trim()
+          ? d.selection.trim().slice(0, 200)
+          : undefined;
+      openFind(sel);
+      return;
+    }
+    if (data?.type === "herbarium:find-key") {
+      const d = data as { action?: unknown };
+      if (d.action === "next") stepFind(1);
+      else if (d.action === "prev") stepFind(-1);
+      else if (d.action === "close") closeFind();
+      return;
+    }
     if (!data || data.type !== "herbarium:storage") return;
     const changes = sanitizeChanges(data.changes);
     if (changes.length > 0) enqueueStorage(p.meta.id, changes);
@@ -350,7 +383,7 @@
         pendingStorage = null;
         clearTimeout(storageTimer);
       }
-      previewNonce++;
+      reloadFrame();
       toast(t("read.resetDone"), "success");
     } catch (e) {
       toast(`${t("read.resetFailed")}: ${errorMessage(e)}`, "error");
@@ -403,6 +436,8 @@
     pageGone = false;
     conflict = null;
     frameReady = false;
+    findTotal = 0;
+    findCurrent = 0;
     try {
       await flushStorage();
       const loaded = await api.getPage(id);
@@ -420,9 +455,7 @@
       baseUpdatedAt = loaded.meta.updatedAt;
       source = loaded.html;
       syncDraft(loaded.meta);
-      previewNonce++;
-      clearTimeout(frameTimer);
-      frameTimer = setTimeout(() => (frameReady = true), 1200);
+      reloadFrame();
       if (app.reviewSession) {
         // Label the grade buttons with what each one would schedule now.
         void api
@@ -443,12 +476,23 @@
     void goView(app.view);
   }
 
+  function reloadFrame(bumpNonce = true) {
+    frameReady = false;
+    selection = null;
+    if (bumpNonce) previewNonce++;
+    clearTimeout(frameTimer);
+    frameTimer = setTimeout(() => (frameReady = true), 1200);
+  }
+
   function markReady() {
     clearTimeout(frameTimer);
     frameReady = true;
     sendToFrame({ type: "herbarium:zoom", zoom: prefs.readerZoom });
     selection = null;
     sendHighlights();
+    if (findOpen && findQuery.trim()) {
+      sendFind(findQuery, findMatchCase, findWholeWord, true);
+    }
   }
 
   /* ---------------------------------------------------- highlights & notes */
@@ -483,15 +527,28 @@
     }
     const box = frame.getBoundingClientRect();
     const zoom = prefs.readerZoom || 1;
-    const left = box.left + (sel.rect.x + sel.rect.w / 2) * zoom;
-    const top = box.top + sel.rect.y * zoom;
+    const relY = sel.rect.y * zoom;
+    const relBottom = (sel.rect.y + sel.rect.h) * zoom;
+    const rawLeft = box.left + (sel.rect.x + sel.rect.w / 2) * zoom;
+    const halfToolbar = 104;
+    const minLeft = Math.min(box.left + halfToolbar, box.left + box.width / 2);
+    const maxLeft = Math.max(box.right - halfToolbar, box.left + box.width / 2);
+    const clampedLeft = Math.min(Math.max(minLeft, rawLeft), maxLeft);
+    const toolbarHeight = 38;
+    const rawTop = relY < 52 ? box.top + relBottom + 8 : box.top + relY - (toolbarHeight + 8);
+    const maxTop = Math.max(box.top + 8, box.bottom - toolbarHeight - 8);
+    const clampedTop = Math.min(Math.max(box.top + 8, rawTop), maxTop);
     selection = {
       text: sel.text.slice(0, 2000),
       prefix: typeof sel.prefix === "string" ? sel.prefix.slice(-64) : "",
       suffix: typeof sel.suffix === "string" ? sel.suffix.slice(0, 64) : "",
-      left: Math.min(Math.max(box.left + 80, left), box.right - 80),
-      top: Math.max(box.top + 8, top - 44),
+      left: clampedLeft,
+      top: clampedTop,
     };
+  }
+
+  function onWindowResize() {
+    if (selection) selection = null;
   }
 
   /** Apply a highlight change: adopt the page meta and redraw the marks. */
@@ -555,9 +612,85 @@
   /** Show a highlight's note in the details panel and the passage in the page. */
   function focusHighlight(id: string) {
     focusedHighlight = id;
-    if (!app.focusMode) app.inspectorOpen = true;
+    if (app.focusMode) app.focusMode = false;
+    app.inspectorOpen = true;
     sendToFrame({ type: "herbarium:highlight-scroll", id });
     setTimeout(() => document.getElementById(`hl-note-${id}`)?.focus(), 50);
+  }
+
+  /* ----------------------------------------------------------- find in page */
+
+  let findOpen = $state(false);
+  let findQuery = $state("");
+  let findMatchCase = $state(false);
+  let findWholeWord = $state(false);
+  let findTotal = $state(0);
+  let findCurrent = $state(0);
+  let findBarRef: { focusInput: () => void } | null | undefined = $state(null);
+  let findTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function sendFind(query: string, matchCase: boolean, wholeWord: boolean, immediate = false) {
+    clearTimeout(findTimer);
+    if (!query.trim()) {
+      clearFind();
+      return;
+    }
+    const run = () => {
+      sendToFrame({ type: "herbarium:find", query, matchCase, wholeWord });
+    };
+    if (immediate) run();
+    else findTimer = setTimeout(run, 35);
+  }
+
+  function stepFind(delta: 1 | -1) {
+    if (!findQuery.trim()) return;
+    sendToFrame({ type: "herbarium:find-step", delta });
+  }
+
+  function clearFind() {
+    clearTimeout(findTimer);
+    sendToFrame({ type: "herbarium:find-clear" });
+    findTotal = 0;
+    findCurrent = 0;
+  }
+
+  function openFind(initialQuery?: string) {
+    if (editing || !page) return;
+    selection = null;
+    findOpen = true;
+    if (initialQuery && initialQuery.trim()) {
+      findQuery = initialQuery;
+      sendFind(findQuery, findMatchCase, findWholeWord, true);
+    } else if (findQuery.trim()) {
+      sendFind(findQuery, findMatchCase, findWholeWord, true);
+    }
+    requestAnimationFrame(() => findBarRef?.focusInput());
+  }
+
+  function closeFind() {
+    if (!findOpen) return;
+    findOpen = false;
+    clearFind();
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) {
+        document.querySelector<HTMLElement>(".read .bar button")?.focus();
+      }
+    });
+  }
+
+  function onFindQuery(q: string) {
+    findQuery = q;
+    sendFind(q, findMatchCase, findWholeWord, false);
+  }
+
+  function toggleFindCase() {
+    findMatchCase = !findMatchCase;
+    if (findQuery.trim()) sendFind(findQuery, findMatchCase, findWholeWord, true);
+  }
+
+  function toggleFindWord() {
+    findWholeWord = !findWholeWord;
+    if (findQuery.trim()) sendFind(findQuery, findMatchCase, findWholeWord, true);
   }
 
   /* --------------------------------------------- contents, zoom, focus mode */
@@ -606,6 +739,10 @@
     setZoom(next);
   }
 
+  function truncateTocLabel(text: string, max = 56): string {
+    return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+  }
+
   const viewItems = $derived.by((): DropdownMenuItem[] => {
     const items: DropdownMenuItem[] = [
       {
@@ -624,7 +761,7 @@
       items.push({ divider: true }, { header: true, label: t("read.view.contents") });
       for (const h of toc) {
         items.push({
-          label: `${"\u2003".repeat(h.level - 1)}${h.text}`,
+          label: `${"\u2003".repeat(h.level - 1)}${truncateTocLabel(h.text, 56)}`,
           onclick: () => sendToFrame({ type: "herbarium:goto", index: h.index }),
         });
       }
@@ -662,9 +799,33 @@
 
   function onViewKey(e: KeyboardEvent) {
     if (!page || confirmState.pending || folderPickerState.pending || app.paletteOpen || app.importOpen) return;
-    if (isTypingTarget(e.target) || e.altKey || e.repeat) return;
     if (document.querySelector('[aria-modal="true"]')) return;
     const mod = e.ctrlKey || e.metaKey;
+    if (mod && !e.altKey && !e.repeat && e.key.toLowerCase() === "f") {
+      if (editing && (e.target as HTMLElement | null)?.closest?.(".cm-editor")) return;
+      if (!editing) {
+        e.preventDefault();
+        e.stopPropagation();
+        openFind();
+      }
+      return;
+    }
+    if (!mod && !e.altKey && e.key === "F3") {
+      if (!editing) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!findOpen) openFind();
+        else stepFind(e.shiftKey ? -1 : 1);
+      }
+      return;
+    }
+    if (!mod && !e.altKey && e.key === "Escape" && findOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeFind();
+      return;
+    }
+    if (isTypingTarget(e.target) || e.altKey || e.repeat) return;
     if (mod && (e.key === "=" || e.key === "+")) {
       e.preventDefault();
       e.stopPropagation();
@@ -697,7 +858,7 @@
       // The CSP is chosen when the page is served: flush queued state, then
       // reload so the new CSP and fresh state apply together.
       await flushStorage();
-      previewNonce++;
+      reloadFrame();
       toast(
         p.meta.allowCdn ? t("read.netEnabled") : t("read.netDisabled"),
         "success",
@@ -708,6 +869,11 @@
   }
 
   function toggleInspector() {
+    if (app.focusMode) {
+      app.focusMode = false;
+      app.inspectorOpen = true;
+      return;
+    }
     app.inspectorOpen = !app.inspectorOpen;
   }
 
@@ -754,7 +920,7 @@
     baseUpdatedAt = p.meta.updatedAt;
     if (!dirty) syncDraft(p.meta);
     await flushStorage();
-    previewNonce++;
+    reloadFrame();
   }
 
   async function remove() {
@@ -793,13 +959,26 @@
 
   function startEditing() {
     if (!page) return;
+    if (findOpen) {
+      findOpen = false;
+      clearFind();
+    }
+    selection = null;
     source = page.html;
     editing = true;
     void loadEditors();
   }
 
   function stopEditing() {
-    if (!sourceDirty) editing = false;
+    if (!sourceDirty) {
+      reloadFrame(false);
+      editing = false;
+    }
+  }
+
+  function toggleQuizMode() {
+    reloadFrame(false);
+    quizMode = !quizMode;
   }
 
   function discardSource() {
@@ -994,7 +1173,7 @@
       p.html = draft;
       conflict = null;
       await flushStorage();
-      previewNonce++;
+      reloadFrame();
       toast(t("edit.saved"), "success");
     } catch (e) {
       const msg = errorMessage(e);
@@ -1184,7 +1363,7 @@
     syncDraft(fresh.meta);
     conflict = null;
     if (htmlChanged) {
-      previewNonce++;
+      reloadFrame();
       if (announce) toast(t("read.reloaded"), "info");
     }
   }
@@ -1395,7 +1574,7 @@
       e.preventDefault();
       e.stopPropagation();
       void skip();
-    } else if (key === "Escape") {
+    } else if (key === "Escape" && !findOpen) {
       e.preventDefault();
       e.stopPropagation();
       void exitSession();
@@ -1428,8 +1607,9 @@
     void load();
     app.historyOpen = false;
     window.addEventListener("focus", onFocus);
-    window.addEventListener("keydown", onSessionKey, true);
+    window.addEventListener("resize", onWindowResize);
     window.addEventListener("keydown", onViewKey, true);
+    window.addEventListener("keydown", onSessionKey, true);
     window.addEventListener("message", onStorageMessage);
     window.addEventListener("pagehide", onPageHide);
     // Nothing leaves this page (navigation, close, delete) without flushing the
@@ -1439,13 +1619,17 @@
       await flushStorage();
       return confirmDiscardUnsaved();
     });
+    const openFindAction = () => openFind();
     readerActions.resetStorage = resetStorage;
+    readerActions.openFind = openFindAction;
     return () => {
       if (readerActions.resetStorage === resetStorage) delete readerActions.resetStorage;
+      if (readerActions.openFind === openFindAction) delete readerActions.openFind;
       app.readStorageKeys = 0;
       window.removeEventListener("focus", onFocus);
-      window.removeEventListener("keydown", onSessionKey, true);
+      window.removeEventListener("resize", onWindowResize);
       window.removeEventListener("keydown", onViewKey, true);
+      window.removeEventListener("keydown", onSessionKey, true);
       window.removeEventListener("message", onStorageMessage);
       window.removeEventListener("pagehide", onPageHide);
     };
@@ -1456,12 +1640,13 @@
     clearTimeout(pressTimer);
     clearTimeout(pulseTimer);
     clearTimeout(draftTimer);
+    clearTimeout(findTimer);
     void flushStorage();
     unregisterGuard?.();
   });
 </script>
 
-<div class="read">
+<div class="read" class:focus={app.focusMode}>
   <header class="bar">
     <button
       class="btn btn-ghost btn-icon"
@@ -1481,68 +1666,103 @@
           </h1>
           <VitalityLeaf meta={page.meta} size={18} />
         </div>
-        <div class="meta">
-          {#if page.meta.folder}
-            <span class="loc"><Icon name="folder" size={12} />{page.meta.folder}</span>
-          {/if}
-          {#each page.meta.tags as tag (tag)}
-            <span class="chip chip-muted" data-color={tagColor(tag)}>{tag}</span>
-          {/each}
-          {#if page.meta.allowCdn}
-            <span class="loc net-on" title={t("read.netOnHint")}><Icon name="wifi" size={12} />{t("read.netChip")}</span>
-          {/if}
-        </div>
+        {#if page.meta.folder || page.meta.tags.length > 0 || page.meta.allowCdn}
+          <div class="meta">
+            {#if page.meta.folder}
+              <span class="loc"><Icon name="folder" size={12} />{page.meta.folder}</span>
+            {/if}
+            {#each page.meta.tags.slice(0, MAX_HEADER_TAGS) as tag (tag)}
+              <span class="chip chip-muted" data-color={tagColor(tag)}>{tag}</span>
+            {/each}
+            {#if page.meta.tags.length > MAX_HEADER_TAGS}
+              {@const extraTags = page.meta.tags.length - MAX_HEADER_TAGS}
+              <button
+                type="button"
+                class="chip chip-muted more-tags-btn"
+                onclick={() => {
+                  if (app.focusMode) app.focusMode = false;
+                  app.inspectorOpen = true;
+                }}
+                title={t("read.moreTags", { count: extraTags })}
+              >
+                +{extraTags}
+              </button>
+            {/if}
+            {#if page.meta.allowCdn}
+              <span class="loc net-on" title={t("read.netOnHint")}><Icon name="wifi" size={12} />{t("read.netChip")}</span>
+            {/if}
+          </div>
+        {/if}
       </div>
 
       <div class="actions">
-        <DropdownMenu items={viewItems} align="right" ariaLabel={t("read.view.label")}>
+        <button
+          class="btn btn-sm details-btn tb-btn"
+          class:active={findOpen}
+          aria-pressed={findOpen}
+          onclick={() => (findOpen ? closeFind() : openFind())}
+          disabled={editing}
+          title={`${t("read.find.button")} · ${shortcutHint("findInPage")}`}
+        >
+          <Icon name="search" size={14} />
+          <span class="btn-lbl">{t("read.find.button")}</span>
+        </button>
+        <DropdownMenu items={viewItems} align="right" class="view-dropdown" ariaLabel={t("read.view.label")}>
           {#snippet trigger({ open, toggle })}
             <button
-              class="btn btn-sm details-btn"
-              class:active={open || app.focusMode}
+              class="btn btn-sm details-btn tb-btn"
+              class:active={open || app.focusMode || prefs.readerZoom !== 1}
               aria-expanded={open}
               aria-haspopup="menu"
               onclick={toggle}
               title={t("read.view.hint")}
             >
               <Icon name="layout-grid" size={14} />
-              {t("read.view.label")}
+              <span class="btn-lbl">{t("read.view.label")}</span>
             </button>
           {/snippet}
         </DropdownMenu>
+
+        <span class="tb-sep" aria-hidden="true"></span>
+
         <button
-          class="btn btn-sm details-btn"
+          class="btn btn-sm details-btn tb-btn"
           class:active={editing}
           aria-pressed={editing}
           onclick={() => (editing ? stopEditing() : startEditing())}
           disabled={editing && sourceDirty}
-          title={t("read.editHint")}
+          title={editing && sourceDirty ? t("edit.saveFirst") : t("read.editHint")}
         >
           <Icon name="file-text" size={14} />
-          {t("read.edit")}
+          <span class="btn-lbl">{t("read.edit")}</span>
+          {#if sourceDirty}<span class="dirty-dot" aria-hidden="true"></span>{/if}
         </button>
         <button
-          class="btn btn-sm details-btn"
-          class:active={app.inspectorOpen}
-          aria-pressed={app.inspectorOpen}
+          class="btn btn-sm details-btn tb-btn"
+          class:active={app.inspectorOpen && !app.focusMode}
+          aria-pressed={app.inspectorOpen && !app.focusMode}
           onclick={toggleInspector}
           title={`${t("read.details")} · ${shortcutHint("inspector")}`}
         >
           <Icon name="info" size={14} />
-          {t("read.details")}
+          <span class="btn-lbl">{t("read.details")}</span>
+          {#if dirty}<span class="dirty-dot" aria-hidden="true"></span>{/if}
         </button>
         {#if recallCount > 0}
           <button
-            class="btn btn-sm details-btn"
+            class="btn btn-sm details-btn tb-btn quiz-btn"
             class:active={quizMode}
             aria-pressed={quizMode}
-            onclick={() => (quizMode = !quizMode)}
+            onclick={toggleQuizMode}
             title={t("read.quizHint", { count: recallCount })}
           >
             <Icon name="circle-check" size={14} />
-            {t("read.quiz")}
+            <span class="btn-lbl">{t("read.quiz")}</span>
           </button>
         {/if}
+
+        <span class="tb-sep" aria-hidden="true"></span>
+
         <ShareMenu id={page.meta.id} title={page.meta.title} html={source} disabled={pageGone} />
         <DropdownMenu items={moreItems} align="right" ariaLabel={t("read.more")}>
           {#snippet trigger({ open, toggle })}
@@ -1680,7 +1900,7 @@
 
     {#if app.reviewSession}
       <div class="review-bar session-bar" data-flash={pressed && pressed !== "skip" ? pressed : undefined}>
-        <span class="rb-label eyebrow">
+        <span class="rb-label eyebrow" title={t("read.session.active")}>
           <Icon name="calendar-clock" size={12} />{t("read.session.active")}
         </span>
         <div
@@ -1740,7 +1960,7 @@
           >
             <Icon name="check" size={12} />{t("review.done")}
           </button>
-          <span class="rb-label eyebrow"><Icon name="calendar-clock" size={12} />{t("read.nextReview")}</span>
+          <span class="rb-label eyebrow" title={t("read.nextReview")}><Icon name="calendar-clock" size={12} />{t("read.nextReview")}</span>
           {#key page.meta.nextReview}
             <span class="rb-date" class:overdue={due?.overdue}>
               {fmtDateTime(page.meta.nextReview)}
@@ -1748,7 +1968,7 @@
             </span>
           {/key}
           <span class="rb-sep" aria-hidden="true"></span>
-          <span class="rb-label eyebrow">{t("read.reschedule")}</span>
+          <span class="rb-label rb-secondary eyebrow">{t("read.reschedule")}</span>
           <div class="rb-btns">
             <PresetButtons onpick={schedule} disabled={saving || pageGone} current={page.meta.intervalMinutes} />
           </div>
@@ -1756,7 +1976,7 @@
             {t("common.clear")}
           </button>
         {:else}
-          <span class="rb-label eyebrow"><Icon name="calendar-clock" size={12} />{t("read.reviewIn")}</span>
+          <span class="rb-label eyebrow" title={t("read.reviewIn")}><Icon name="calendar-clock" size={12} />{t("read.reviewIn")}</span>
           <div class="rb-btns">
             <PresetButtons onpick={schedule} disabled={saving || pageGone} />
           </div>
@@ -1841,6 +2061,32 @@
           </div>
         {:else}
         <div class="frame-holder">
+          {#if app.focusMode}
+            <button
+              type="button"
+              class="focus-exit"
+              onclick={() => (app.focusMode = false)}
+              title={`${t("read.exitFocus")} (Esc)`}
+            >
+              <Icon name="corners-out" size={13} />
+              <span>{t("read.exitFocus")}</span>
+              <kbd class="kbd">Esc</kbd>
+            </button>
+          {/if}
+          <FindBar
+            bind:this={findBarRef}
+            open={findOpen}
+            bind:query={findQuery}
+            total={findTotal}
+            current={findCurrent}
+            matchCase={findMatchCase}
+            wholeWord={findWholeWord}
+            onquery={onFindQuery}
+            onstep={stepFind}
+            ontogglecase={toggleFindCase}
+            ontoggleword={toggleFindWord}
+            onclose={closeFind}
+          />
           {#if !frameReady}
             <div class="frame-skel">
               <span class="spinner"></span>
@@ -1865,7 +2111,7 @@
             <h2 class="eyebrow">{t("read.details")}</h2>
             <div class="field">
               <label for="d-title">{t("insp.title")}</label>
-              <div class="title-row">
+              <div class="inspector-title-row">
                 <button
                   type="button"
                   class="icon-btn"
@@ -2224,12 +2470,27 @@
   .bar {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 10px 16px;
+    gap: 10px;
+    padding: 8px 14px;
+    min-height: 52px;
     border-bottom: 1px solid var(--border);
     background: var(--surface);
     z-index: 5;
     flex: none;
+  }
+
+  .read.focus .bar {
+    padding: 5px 14px;
+    min-height: 42px;
+    background: var(--raised);
+  }
+
+  .read.focus .bar .meta {
+    display: none;
+  }
+
+  .read.focus .bar .title {
+    font-size: calc(var(--fs-md) * var(--display-size-adjust));
   }
 
   .identity {
@@ -2237,7 +2498,7 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
   }
 
   .title-row {
@@ -2254,15 +2515,30 @@
     font-size-adjust: none;
     font-size: calc(var(--fs-lg) * var(--display-size-adjust));
     font-weight: var(--display-weight);
-    line-height: 1.2;
+    line-height: 1.18;
     letter-spacing: var(--display-tracking);
   }
 
   .meta {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     flex-wrap: wrap;
+  }
+
+  .more-tags-btn {
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition:
+      background var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out);
+  }
+
+  .more-tags-btn:hover {
+    background: var(--accent-soft);
+    border-color: var(--border-hover);
+    color: var(--text);
   }
 
   .loc {
@@ -2276,7 +2552,27 @@
   .actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
+    flex: none;
+  }
+
+  .tb-sep {
+    width: 1px;
+    height: 16px;
+    background: var(--border-strong);
+    margin: 0 3px;
+    flex: none;
+  }
+
+  .tb-btn {
+    position: relative;
+  }
+
+  .dirty-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--warn);
     flex: none;
   }
 
@@ -2292,6 +2588,10 @@
     color: var(--text);
   }
 
+  .actions :global(.view-dropdown .dropdown-menu) {
+    max-width: 280px;
+  }
+
   .done {
     color: var(--ok);
     background: var(--ok-soft);
@@ -2304,17 +2604,14 @@
     background: color-mix(in oklab, var(--ok) 18%, var(--ok-soft));
   }
 
-  /* Narrow windows: the review bar keeps to one line. */
+  /* Narrow windows: keep the review bar sleek without leaving bare ambiguous icons. */
   @media (max-width: 1240px) {
-    .review-bar .rb-label {
-      font-size: 0;
-      gap: 0;
-    }
-    .review-bar .rb-label:not(:has(:global(svg))) {
-      display: none;
-    }
+    .review-bar .rb-secondary,
     .review-bar .rb-sep {
       display: none;
+    }
+    .review-bar .rb-label {
+      letter-spacing: 0.04em;
     }
     .session-bar .lbl {
       display: none;
@@ -2324,13 +2621,23 @@
     }
   }
 
-  /* Narrow windows: icons only (every button keeps its tooltip). */
-  @media (max-width: 980px) {
-    .actions :global(.btn.btn-sm) {
-      font-size: 0;
-      gap: 0;
+  @media (max-width: 920px) {
+    .review-bar .rb-last {
+      margin-left: 0;
     }
   }
+
+  /* Narrow windows: hide secondary toolbar labels cleanly while keeping icon alignment & tooltips. */
+  @media (max-width: 1040px) {
+    .actions .btn-lbl {
+      display: none;
+    }
+    .actions .tb-btn {
+      padding-inline: 7px;
+      gap: 4px;
+    }
+  }
+
   .more {
     padding-inline: 6px;
   }
@@ -2340,8 +2647,18 @@
 
   .details-btn.active {
     background: var(--sunken);
-    border-color: var(--border-hover);
-    color: var(--accent-strong);
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+
+  .quiz-btn.active {
+    background: var(--leaf-soft);
+    border-color: color-mix(in oklab, var(--leaf) 35%, var(--border-strong));
+    color: var(--leaf);
+  }
+  .quiz-btn.active:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--leaf) 14%, var(--leaf-soft));
+    color: var(--leaf);
   }
 
   .banner {
@@ -2387,9 +2704,10 @@
   .review-bar {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 6px 10px;
     flex-wrap: wrap;
-    padding: 5px 16px;
+    padding: 6px 18px;
+    min-height: 38px;
     border-bottom: 1px solid var(--border);
     background: var(--raised);
     font-size: var(--fs-sm);
@@ -2400,7 +2718,8 @@
   .rb-label {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
+    white-space: nowrap;
   }
 
   .rb-date {
@@ -2411,6 +2730,7 @@
     font-family: var(--mono);
     font-variation-settings: var(--font-mono-settings);
     font-size: var(--fs-xs);
+    white-space: nowrap;
   }
   .review-bar.pulse .rb-date {
     animation: date-in 360ms var(--ease-spring);
@@ -2430,7 +2750,7 @@
     width: 1px;
     height: 14px;
     background: var(--border-strong);
-    margin: 0 4px;
+    margin: 0 2px;
   }
 
   .rb-btns {
@@ -2441,6 +2761,7 @@
   .rb-last {
     margin-left: auto;
     font-size: var(--fs-xs);
+    white-space: nowrap;
   }
 
   /* ------------------------------------------------- review session HUD */
@@ -2448,8 +2769,9 @@
   .session-bar {
     position: relative;
     isolation: isolate;
-    gap: 12px;
-    padding: 6px 16px;
+    gap: 8px 12px;
+    padding: 6px 18px;
+    min-height: 44px;
   }
   /* The bar takes the colour of the grade just given, then lets go. */
   .session-bar::before {
@@ -2660,6 +2982,45 @@
     min-height: 0;
   }
 
+  .focus-exit {
+    position: absolute;
+    top: 12px;
+    left: 16px;
+    z-index: 24;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 9px 5px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text-soft);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    box-shadow: var(--shadow);
+    opacity: 0.68;
+    transition:
+      opacity var(--t-fast) var(--ease-out),
+      background var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
+  }
+
+  .focus-exit:hover,
+  .focus-exit:focus-visible {
+    opacity: 1;
+    border-color: var(--border-hover);
+    color: var(--text);
+    box-shadow: var(--shadow-lg);
+    outline: none;
+  }
+
+  .focus-exit .kbd {
+    height: 16px;
+    min-width: 16px;
+    padding: 0 4px;
+  }
+
   .frame-skel {
     position: absolute;
     inset: 0;
@@ -2751,12 +3112,13 @@
     margin-right: 6px;
   }
 
-  .title-row {
+  .inspector-title-row {
     display: flex;
+    align-items: center;
     gap: 6px;
   }
 
-  .title-row input {
+  .inspector-title-row input {
     flex: 1;
     min-width: 0;
   }
@@ -2765,13 +3127,24 @@
     flex: none;
     display: grid;
     place-items: center;
-    width: 32px;
-    border: 1px solid var(--border);
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--border-input);
     border-radius: var(--radius-sm);
     background: var(--surface);
     color: var(--muted);
     font-size: var(--fs-md);
     cursor: pointer;
+    transition:
+      border-color var(--t-fast) var(--ease-out),
+      background var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
+  }
+
+  .icon-btn:hover:not(:disabled) {
+    border-color: var(--border-input-hover);
+    background: var(--sunken);
+    color: var(--text);
   }
 
   .icon-grid {
@@ -2853,10 +3226,10 @@
     background: var(--raised);
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 24px 20px;
+    padding: 18px 18px 24px;
     display: flex;
     flex-direction: column;
-    gap: 28px;
+    gap: 0;
     animation: insp-in var(--t-slow) var(--ease-out);
   }
 
@@ -2870,7 +3243,18 @@
   .insp-section {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
+    padding: 16px 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .insp-section:first-child {
+    padding-top: 0;
+    border-top: none;
+  }
+
+  .insp-section:last-child {
+    padding-bottom: 0;
   }
 
   .insp-actions {
@@ -3081,6 +3465,7 @@
     flex-direction: column;
     gap: 6px;
     padding: 8px 10px;
+    background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
   }

@@ -28,6 +28,8 @@
   let highlightedIndex = $state(-1);
   const returnFocus = document.activeElement as HTMLElement | null;
 
+  const hasIcons = $derived(items.some((item) => !item.divider && !item.header && !!item.icon));
+
   const interactive = $derived(
     items.flatMap((item, idx) => (!item.disabled && !item.divider && !item.header ? [idx] : [])),
   );
@@ -37,8 +39,16 @@
     const el = menuEl;
     if (!el) return;
     const { width, height } = el.getBoundingClientRect();
-    left = x + width + EDGE > window.innerWidth ? Math.max(EDGE, x - width) : x;
-    top = y + height + EDGE > window.innerHeight ? Math.max(EDGE, y - height) : y;
+    const maxLeft = Math.max(EDGE, window.innerWidth - width - EDGE);
+    const maxTop = Math.max(EDGE, window.innerHeight - height - EDGE);
+    left =
+      x + width + EDGE > window.innerWidth
+        ? Math.max(EDGE, Math.min(maxLeft, x - width))
+        : Math.min(maxLeft, Math.max(EDGE, x));
+    top =
+      y + height + EDGE > window.innerHeight
+        ? Math.max(EDGE, Math.min(maxTop, y - height))
+        : Math.min(maxTop, Math.max(EDGE, y));
   });
 
   function close(restoreFocus = true) {
@@ -144,16 +154,28 @@
         class="dropdown-item"
         class:highlighted={idx === highlightedIndex}
         class:danger={item.danger}
+        class:active={item.checked}
         disabled={item.disabled}
         onclick={() => select(item)}
-        onmouseenter={() => (highlightedIndex = idx)}
+        onmouseenter={() => {
+          if (!item.disabled) highlightedIndex = idx;
+        }}
       >
-        {#if item.icon}
-          <span class="menu-icon" aria-hidden="true"><Icon name={item.icon} size={14} /></span>
+        {#if hasIcons}
+          <span class="menu-icon" aria-hidden="true">
+            {#if item.icon}
+              <Icon name={item.icon} size={14} />
+            {/if}
+          </span>
         {/if}
         <span class="dropdown-item-label">{item.label}</span>
         {#if item.shortcut}
-          <span class="menu-shortcut">{item.shortcut}</span>
+          <span class="dropdown-shortcut">{item.shortcut}</span>
+        {/if}
+        {#if item.checked}
+          <span class="dropdown-item-check" aria-hidden="true">
+            <Icon name="check" size={13} />
+          </span>
         {/if}
       </button>
     {/if}
@@ -164,7 +186,8 @@
   .context-menu {
     position: fixed;
     min-width: 184px;
-    max-height: none;
+    max-height: min(360px, calc(100vh - 16px));
+    overflow-y: auto;
     outline: none;
   }
 
@@ -172,27 +195,15 @@
     flex: none;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
     color: var(--muted);
   }
 
   .dropdown-item:hover .menu-icon,
   .dropdown-item.highlighted .menu-icon {
     color: currentColor;
-  }
-
-  .menu-shortcut {
-    margin-left: auto;
-    padding-left: 14px;
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-2xs);
-    color: var(--muted);
-  }
-
-
-  .dropdown-item:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
   }
 
   .dropdown-item.danger,

@@ -257,7 +257,7 @@ export const app: AppState = $state({
 });
 
 /** Actions the open reader exposes to the palette; set while a ReadView is mounted. */
-export const readerActions: { resetStorage?: () => Promise<void> } = {};
+export const readerActions: { resetStorage?: () => Promise<void>; openFind?: () => void } = {};
 
 /** A readable message for anything thrown by a backend call (Tauri rejects with plain strings). */
 export function errorMessage(error: unknown): string {

@@ -257,6 +257,15 @@
         "mark." + HL + ".flash{outline:2px solid currentColor}";
       (document.head || document.documentElement).appendChild(style);
     }
+    var savedFind = activeFind.query
+      ? {
+          query: activeFind.query,
+          matchCase: activeFind.matchCase,
+          wholeWord: activeFind.wholeWord,
+          current: activeFind.current,
+        }
+      : null;
+    if (savedFind) unwrapFind();
     unwrapHighlights();
     var found = [];
     for (var i = 0; i < items.length; i++) {
@@ -268,6 +277,9 @@
       wrap(index, at, at + h.quote.length, h);
       found.push(h.id);
     }
+    if (savedFind) {
+      runFind(savedFind.query, savedFind.matchCase, savedFind.wholeWord, savedFind.current, false);
+    }
     window.parent.postMessage({ type: "herbarium:highlights-applied", found: found }, "*");
   }
 
@@ -275,6 +287,447 @@
     var mark = e.target && e.target.closest ? e.target.closest("mark." + HL) : null;
     if (!mark || String(getSelection() || "").length) return;
     window.parent.postMessage({ type: "herbarium:highlight-click", id: mark.getAttribute("data-hl") }, "*");
+  });
+
+  /* ---------------------------------------------------------- in-page find */
+
+  var FIND_CLS = "herbarium-find";
+  var FIND_CURRENT_CLS = "herbarium-find-current";
+  var FIND_STYLE_ID = "herbarium-find-style";
+  var MAX_FIND_MATCHES = 2000;
+  var MAX_FIND_SELECTION_LENGTH = 80;
+  var FIND_SKIP = {
+    SCRIPT: 1,
+    STYLE: 1,
+    NOSCRIPT: 1,
+    TEMPLATE: 1,
+    TEXTAREA: 1,
+    SVG: 1,
+    svg: 1,
+    SELECT: 1,
+    OPTION: 1,
+    TITLE: 1,
+  };
+  var INLINE_DISPLAY = {
+    inline: 1,
+    "inline-block": 1,
+    "inline-flex": 1,
+    "inline-grid": 1,
+    "inline-table": 1,
+    ruby: 1,
+    "ruby-text": 1,
+    contents: 1,
+  };
+  var WORD_CHAR_RE;
+  try {
+    WORD_CHAR_RE = new RegExp("[\\p{L}\\p{N}_]", "u");
+  } catch (e) {
+    WORD_CHAR_RE = /[A-Za-z0-9_\u00C0-\u024F]/;
+  }
+
+  var activeFind = { query: "", matchCase: false, wholeWord: false, total: 0, current: 0 };
+
+  function postToParent(msg) {
+    try {
+      window.parent.postMessage(msg, "*");
+    } catch (e) {
+      /* the reader is gone */
+    }
+  }
+
+  function ensureFindStyle() {
+    if (document.getElementById(FIND_STYLE_ID)) return;
+    var style = document.createElement("style");
+    style.id = FIND_STYLE_ID;
+    style.textContent =
+      "mark." + FIND_CLS + "{background:rgba(250,204,21,0.38)!important;color:inherit!important;border-radius:2px;padding:0;box-shadow:0 0 0 1px rgba(202,138,4,0.28)}" +
+      "mark." + FIND_CLS + "." + FIND_CURRENT_CLS + "{background:#f59e0b!important;color:#111111!important;border-radius:2px;box-shadow:0 0 0 2px rgba(245,158,11,0.55)}";
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  function isWordChar(ch) {
+    return !!ch && WORD_CHAR_RE.test(ch);
+  }
+
+  function charBefore(text, idx) {
+    if (idx <= 0) return "";
+    var code = text.charCodeAt(idx - 1);
+    if (code >= 0xdc00 && code <= 0xdfff && idx >= 2) {
+      var hi = text.charCodeAt(idx - 2);
+      if (hi >= 0xd800 && hi <= 0xdbff) return text.slice(idx - 2, idx);
+    }
+    return text.charAt(idx - 1);
+  }
+
+  function charAfter(text, idx) {
+    if (idx >= text.length) return "";
+    var code = text.charCodeAt(idx);
+    if (code >= 0xd800 && code <= 0xdbff && idx + 1 < text.length) {
+      var lo = text.charCodeAt(idx + 1);
+      if (lo >= 0xdc00 && lo <= 0xdfff) return text.slice(idx, idx + 2);
+    }
+    return text.charAt(idx);
+  }
+
+  function isElementSearchable(el, root, cache) {
+    var chain = [];
+    var cur = el;
+    var ok = true;
+    while (cur && cur.nodeType === 1) {
+      if (cache && cache.has(cur)) {
+        ok = cache.get(cur);
+        break;
+      }
+      if (
+        FIND_SKIP[cur.nodeName] ||
+        cur.namespaceURI === "http://www.w3.org/2000/svg" ||
+        cur.hidden ||
+        (cur.classList && cur.classList.contains("herbarium-recall-cover")) ||
+        (cur.hasAttribute && cur.hasAttribute("data-herbarium-recall") && !cur.hasAttribute("data-herbarium-shown"))
+      ) {
+        ok = false;
+        if (cache) cache.set(cur, false);
+        break;
+      }
+      var cs = getComputedStyle(cur);
+      if (cs && (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) === 0)) {
+        ok = false;
+        if (cache) cache.set(cur, false);
+        break;
+      }
+      chain.push(cur);
+      if (cur === root) break;
+      cur = cur.parentNode;
+    }
+    if (cache) {
+      for (var i = 0; i < chain.length; i++) cache.set(chain[i], ok);
+    }
+    return ok;
+  }
+
+  function closestBlock(el, root, blockCache) {
+    var cur = el;
+    var chain = [];
+    var found = root;
+    while (cur && cur.nodeType === 1) {
+      if (blockCache && blockCache.has(cur)) {
+        found = blockCache.get(cur);
+        break;
+      }
+      if (cur === root) {
+        found = root;
+        chain.push(cur);
+        break;
+      }
+      var cs = getComputedStyle(cur);
+      var disp = cs ? cs.display : "";
+      if (disp && !INLINE_DISPLAY[disp]) {
+        found = cur;
+        chain.push(cur);
+        break;
+      }
+      chain.push(cur);
+      cur = cur.parentNode;
+    }
+    if (blockCache) {
+      for (var i = 0; i < chain.length; i++) blockCache.set(chain[i], found);
+    }
+    return found;
+  }
+
+  /** Visible text index for search, inserting NUL sentinels between separate blocks. */
+  function findTextIndex() {
+    var root = document.body || document.documentElement;
+    var nodes = [];
+    var parts = [];
+    if (!root) return { nodes: nodes, text: "" };
+    var visCache = typeof WeakMap !== "undefined" ? new WeakMap() : null;
+    var blockCache = typeof WeakMap !== "undefined" ? new WeakMap() : null;
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (n) {
+        if (!n.nodeValue || !n.nodeValue.length) return NodeFilter.FILTER_REJECT;
+        var parent = n.parentNode;
+        if (!parent || parent.nodeType !== 1) return NodeFilter.FILTER_REJECT;
+        return isElementSearchable(parent, root, visCache) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+      },
+    });
+    var offset = 0;
+    var prevBlock = null;
+    for (var n = walker.nextNode(); n; n = walker.nextNode()) {
+      var block = closestBlock(n.parentNode, root, blockCache);
+      if (prevBlock !== null && block !== prevBlock) {
+        parts.push("\u0000");
+        offset += 1;
+      }
+      prevBlock = block;
+      var val = n.nodeValue;
+      var start = offset;
+      var end = start + val.length;
+      nodes.push({ node: n, start: start, end: end });
+      parts.push(val);
+      offset = end;
+    }
+    return { nodes: nodes, text: parts.join("") };
+  }
+
+  function findMatchesInText(text, query, matchCase, wholeWord, maxMatches) {
+    var limit = typeof maxMatches === "number" ? maxMatches : MAX_FIND_MATCHES;
+    var out = [];
+    if (!text || !query || limit <= 0) return out;
+    var haystack = matchCase ? text : text.toLowerCase();
+    var needle = matchCase ? query : query.toLowerCase();
+    if (!needle) return out;
+
+    if (haystack.length === text.length) {
+      var pos = 0;
+      while (out.length < limit) {
+        var at = haystack.indexOf(needle, pos);
+        if (at < 0) break;
+        var end = at + needle.length;
+        if (wholeWord && (isWordChar(charBefore(text, at)) || isWordChar(charAfter(text, end)))) {
+          pos = at + 1;
+          continue;
+        }
+        out.push({ start: at, end: end });
+        pos = end;
+      }
+      return out;
+    }
+
+    // Fallback when lowercasing changes UTF-16 length (e.g. Turkish dotted I).
+    var map = [];
+    var loweredParts = [];
+    for (var i = 0; i < text.length; i++) {
+      var piece = text.charAt(i).toLowerCase();
+      loweredParts.push(piece);
+      for (var k = 0; k < piece.length; k++) map.push(i);
+    }
+    var mappedHaystack = loweredParts.join("");
+    var mPos = 0;
+    var lastOrigEnd = 0;
+    while (out.length < limit) {
+      var mAt = mappedHaystack.indexOf(needle, mPos);
+      if (mAt < 0) break;
+      var mEnd = mAt + needle.length;
+      var origStart = map[mAt];
+      var origEnd = map[mEnd - 1] + 1;
+      if (origStart < lastOrigEnd) {
+        mPos = mAt + 1;
+        continue;
+      }
+      if (wholeWord && (isWordChar(charBefore(text, origStart)) || isWordChar(charAfter(text, origEnd)))) {
+        mPos = mAt + 1;
+        continue;
+      }
+      out.push({ start: origStart, end: origEnd });
+      lastOrigEnd = origEnd;
+      mPos = mEnd;
+    }
+    return out;
+  }
+
+  function unwrapFind() {
+    var marks = document.querySelectorAll("mark." + FIND_CLS);
+    if (!marks.length) return;
+    var parents = [];
+    var seen = typeof Set !== "undefined" ? new Set() : null;
+    for (var i = 0; i < marks.length; i++) {
+      var m = marks[i];
+      var parent = m.parentNode;
+      if (!parent) continue;
+      while (m.firstChild) parent.insertBefore(m.firstChild, m);
+      parent.removeChild(m);
+      if (seen) {
+        if (!seen.has(parent)) {
+          seen.add(parent);
+          parents.push(parent);
+        }
+      } else {
+        parents.push(parent);
+      }
+    }
+    for (var j = 0; j < parents.length; j++) {
+      parents[j].normalize();
+    }
+  }
+
+  function wrapFindMatches(index, matches) {
+    var firstMarks = new Array(matches.length);
+    if (!matches.length || !index.nodes.length) return firstMarks;
+    var slices = [];
+    var ni = 0;
+    var nodes = index.nodes;
+    for (var mi = 0; mi < matches.length; mi++) {
+      var m = matches[mi];
+      while (ni < nodes.length && nodes[ni].end <= m.start) ni++;
+      for (var nj = ni; nj < nodes.length && nodes[nj].start < m.end; nj++) {
+        var entry = nodes[nj];
+        var from = Math.max(m.start, entry.start) - entry.start;
+        var to = Math.min(m.end, entry.end) - entry.start;
+        if (to > from) {
+          slices.push({ node: entry.node, from: from, to: to, idx: mi });
+        }
+      }
+    }
+    // Wrap right-to-left so earlier offsets inside split text nodes remain valid.
+    for (var s = slices.length - 1; s >= 0; s--) {
+      var sl = slices[s];
+      var node = sl.node;
+      if (!node.parentNode) continue;
+      if (sl.to < node.nodeValue.length) node.splitText(sl.to);
+      if (sl.from > 0) node = node.splitText(sl.from);
+      var mark = document.createElement("mark");
+      mark.className = FIND_CLS;
+      mark.setAttribute("data-find-idx", String(sl.idx));
+      node.parentNode.insertBefore(mark, node);
+      mark.appendChild(node);
+      firstMarks[sl.idx] = mark;
+    }
+    return firstMarks;
+  }
+
+  function setCurrentMatch(oneBasedIndex, shouldScroll) {
+    var prev = document.querySelectorAll("mark." + FIND_CURRENT_CLS);
+    for (var i = 0; i < prev.length; i++) {
+      prev[i].classList.remove(FIND_CURRENT_CLS);
+    }
+    if (oneBasedIndex < 1 || oneBasedIndex > activeFind.total) {
+      activeFind.current = 0;
+      return;
+    }
+    activeFind.current = oneBasedIndex;
+    var curMarks = document.querySelectorAll('mark.' + FIND_CLS + '[data-find-idx="' + (oneBasedIndex - 1) + '"]');
+    for (var j = 0; j < curMarks.length; j++) {
+      curMarks[j].classList.add(FIND_CURRENT_CLS);
+    }
+    if (shouldScroll !== false && curMarks.length > 0) {
+      try {
+        curMarks[0].scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+      } catch (e) {
+        curMarks[0].scrollIntoView();
+      }
+    }
+  }
+
+  function pickInitialMatch(firstMarks) {
+    for (var i = 0; i < firstMarks.length; i++) {
+      var mark = firstMarks[i];
+      if (!mark) continue;
+      var r = mark.getBoundingClientRect();
+      if (r.top >= 0 && (r.width > 0 || r.height > 0)) {
+        return i + 1;
+      }
+    }
+    return firstMarks.length > 0 ? 1 : 0;
+  }
+
+  function runFind(query, matchCase, wholeWord, preferredIndex, shouldScroll) {
+    var q = typeof query === "string" ? query : "";
+    var mc = !!matchCase;
+    var ww = !!wholeWord;
+    var sameQuery = q === activeFind.query && mc === activeFind.matchCase && ww === activeFind.wholeWord;
+    var prevCurrent = activeFind.current;
+
+    unwrapFind();
+
+    if (!q) {
+      activeFind.query = "";
+      activeFind.matchCase = mc;
+      activeFind.wholeWord = ww;
+      activeFind.total = 0;
+      activeFind.current = 0;
+      return { query: "", total: 0, current: 0 };
+    }
+
+    ensureFindStyle();
+    var index = findTextIndex();
+    var matches = findMatchesInText(index.text, q, mc, ww, MAX_FIND_MATCHES);
+    var firstMarks = wrapFindMatches(index, matches);
+
+    activeFind.query = q;
+    activeFind.matchCase = mc;
+    activeFind.wholeWord = ww;
+    activeFind.total = matches.length;
+    activeFind.current = 0;
+
+    if (matches.length > 0) {
+      var target;
+      if (typeof preferredIndex === "number" && preferredIndex > 0) {
+        target = Math.min(matches.length, Math.max(1, Math.floor(preferredIndex)));
+      } else if (sameQuery && prevCurrent > 0) {
+        target = Math.min(matches.length, Math.max(1, prevCurrent));
+      } else {
+        target = pickInitialMatch(firstMarks);
+      }
+      setCurrentMatch(target, shouldScroll);
+    }
+
+    return { query: activeFind.query, total: activeFind.total, current: activeFind.current };
+  }
+
+  function stepFind(delta) {
+    if (activeFind.total <= 0) {
+      return { query: activeFind.query, total: 0, current: 0 };
+    }
+    var step = delta < 0 ? -1 : 1;
+    var cur = activeFind.current;
+    var next;
+    if (cur < 1 || cur > activeFind.total) {
+      next = step > 0 ? 1 : activeFind.total;
+    } else {
+      next = (((cur - 1 + step) % activeFind.total) + activeFind.total) % activeFind.total + 1;
+    }
+    if (activeFind.query && !document.querySelector("mark." + FIND_CLS)) {
+      return runFind(activeFind.query, activeFind.matchCase, activeFind.wholeWord, next, true);
+    }
+    setCurrentMatch(next, true);
+    return { query: activeFind.query, total: activeFind.total, current: activeFind.current };
+  }
+
+  function clearFind() {
+    unwrapFind();
+    activeFind.query = "";
+    activeFind.matchCase = false;
+    activeFind.wholeWord = false;
+    activeFind.total = 0;
+    activeFind.current = 0;
+    return { query: "", total: 0, current: 0 };
+  }
+
+  function sanitizeFindSelection(raw) {
+    if (typeof raw !== "string") return "";
+    var trimmed = raw.trim();
+    if (!trimmed || trimmed.length > MAX_FIND_SELECTION_LENGTH || /[\r\n\u2028\u2029]/.test(trimmed)) {
+      return "";
+    }
+    return trimmed;
+  }
+
+  function isEditableTarget(el) {
+    if (!el || el.nodeType !== 1) return false;
+    var tag = el.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || !!el.isContentEditable;
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "f" || e.key === "F")) {
+      e.preventDefault();
+      e.stopPropagation();
+      var sel = getSelection();
+      var selection = sanitizeFindSelection(sel ? String(sel) : "");
+      postToParent({ type: "herbarium:find-open", selection: selection });
+      return;
+    }
+    if (e.key === "F3") {
+      e.preventDefault();
+      e.stopPropagation();
+      postToParent({ type: "herbarium:find-key", action: e.shiftKey ? "prev" : "next" });
+      return;
+    }
+    if (e.key === "Escape" && activeFind.query && !isEditableTarget(e.target)) {
+      e.preventDefault();
+      postToParent({ type: "herbarium:find-key", action: "close" });
+    }
   });
 
   // Links to other pages and to the web. Some engines block a frame's own
@@ -331,6 +784,30 @@
         d = null;
       }
       window.parent.postMessage({ type: "herbarium:digest", digest: d }, "*");
+    } else if (data.type === "herbarium:find") {
+      var findRes = runFind(data.query, data.matchCase, data.wholeWord, null, true);
+      postToParent({
+        type: "herbarium:find-result",
+        query: findRes.query,
+        total: findRes.total,
+        current: findRes.current,
+      });
+    } else if (data.type === "herbarium:find-step") {
+      var stepRes = stepFind(typeof data.delta === "number" ? data.delta : 1);
+      postToParent({
+        type: "herbarium:find-result",
+        query: stepRes.query,
+        total: stepRes.total,
+        current: stepRes.current,
+      });
+    } else if (data.type === "herbarium:find-clear") {
+      var clearRes = clearFind();
+      postToParent({
+        type: "herbarium:find-result",
+        query: clearRes.query,
+        total: clearRes.total,
+        current: clearRes.current,
+      });
     } else if (data.type === "herbarium:hello") {
       lastReport = "";
       report();

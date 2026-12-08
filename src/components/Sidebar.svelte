@@ -1200,6 +1200,7 @@
             {#if pathDraft?.id === path.id}
               <!-- svelte-ignore a11y_autofocus -->
               <input
+                type="text"
                 class="path-input"
                 bind:value={pathDraft.name}
                 onkeydown={onPathDraftKey}
@@ -1433,7 +1434,8 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 10px 8px 8px;
+    padding: 10px 10px 10px;
+    border-bottom: 1px solid var(--border);
   }
   .brand {
     display: flex;
@@ -1441,6 +1443,8 @@
     gap: 8px;
     min-width: 0;
     padding: 4px 6px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
   }
   .brand-name {
     flex: 1;
@@ -1481,8 +1485,8 @@
     background: var(--sunken);
   }
   .brand-button:focus-visible {
-    outline: 2px solid var(--accent-ring);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
   .brand-button .spinner.small {
     width: 12px;
@@ -1494,11 +1498,12 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    height: 28px;
-    padding: 0 4px 0 8px;
+    height: 32px;
+    padding: 0 6px 0 10px;
     border-radius: var(--radius-sm);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-strong);
     background: var(--surface);
+    box-shadow: var(--shadow-sm);
     color: var(--muted);
     font-size: var(--fs-sm);
     transition:
@@ -1521,7 +1526,7 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 2px 6px 12px;
+    padding: 8px 6px 12px;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -1547,6 +1552,11 @@
       background var(--t-fast) var(--ease-out),
       color var(--t-fast) var(--ease-out);
   }
+  .nav.has-ind > .nav-item {
+    min-height: 30px;
+    padding: 4px 10px;
+    border-radius: var(--radius-sm);
+  }
   .nav-item:hover {
     background: var(--sunken);
     color: var(--text);
@@ -1554,12 +1564,12 @@
   .nav-item:focus-visible,
   .foot-btn:focus-visible,
   .section-title:focus-visible {
-    outline: 2px solid var(--accent-ring);
+    outline: 2px solid var(--focus-ring);
     outline-offset: -2px;
   }
   .nav-item.active {
     background: var(--surface);
-    box-shadow: 0 0 0 1px var(--border);
+    box-shadow: var(--shadow-sm), 0 0 0 1px var(--border-strong);
     color: var(--accent-strong);
     font-weight: 500;
   }
@@ -1581,9 +1591,9 @@
     width: var(--ind-w, 0px);
     height: var(--ind-h, 0px);
     transform: translate(var(--ind-x, 0px), var(--ind-y, 0px));
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-sm);
     background: var(--surface);
-    box-shadow: 0 0 0 1px var(--border);
+    box-shadow: var(--shadow-sm), 0 0 0 1px var(--border-strong);
     opacity: var(--ind-on, 0);
     pointer-events: none;
   }
@@ -1652,7 +1662,7 @@
   }
   .section-head {
     position: sticky;
-    top: -2px;
+    top: -8px;
     z-index: 1;
     display: flex;
     align-items: center;
@@ -1684,7 +1694,7 @@
   .tools {
     display: flex;
     gap: 1px;
-    opacity: 0.55;
+    opacity: 0.72;
     transition: opacity var(--t-fast) var(--ease-out);
   }
   .section-head:hover .tools,
@@ -1708,7 +1718,7 @@
     color: var(--text);
   }
   .tool:disabled {
-    opacity: 0.4;
+    opacity: 0.32;
     cursor: default;
   }
   .chev {
@@ -1784,14 +1794,22 @@
     pointer-events: none;
     border-radius: var(--radius-xs);
   }
-  .tree-row:hover .row-actions,
   .tree-row:focus-within .row-actions {
+    opacity: 1;
+    pointer-events: auto;
+    background: var(--raised);
+  }
+  .tree-row:hover .row-actions {
     opacity: 1;
     pointer-events: auto;
     background: var(--sunken);
   }
-  .tree-row:hover .tree-item,
-  .tree-row:focus-within .tree-item {
+  .tree-row:has(.tree-item.active):hover .row-actions,
+  .tree-row:has(.tree-item.active):focus-within .row-actions {
+    background: var(--surface);
+  }
+  .tree-row:has(.row-actions):hover .tree-item,
+  .tree-row:has(.row-actions):focus-within .tree-item {
     padding-right: 56px;
   }
   .creator {
@@ -1866,7 +1884,7 @@
   }
   .path-chev:focus-visible,
   .path-name:focus-visible {
-    outline: 2px solid var(--accent-ring);
+    outline: 2px solid var(--focus-ring);
     outline-offset: -2px;
   }
   .path-head .chev {
@@ -1900,11 +1918,25 @@
   }
   .path-input {
     width: 100%;
+    min-height: 28px;
+    height: 28px;
     margin: 2px 0;
+    padding: 2px 8px;
     font-size: var(--fs-sm);
+    line-height: 1.3;
+    background: var(--surface);
+    border: 1px solid var(--border-hover);
+    border-radius: var(--radius-xs);
+    color: var(--text);
+  }
+  .path-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-ring);
   }
   .path-page {
-    padding-left: 6px;
+    min-height: 26px;
+    padding: 3px 8px 3px 6px;
+    border-radius: var(--radius-xs);
   }
   .path-page.missing {
     opacity: 0.55;
@@ -1945,7 +1977,7 @@
       color var(--t-fast) var(--ease-out);
   }
   .path-plant-empty:hover {
-    background: var(--raised);
+    background: var(--sunken);
     border-color: var(--border-strong);
     color: var(--text);
   }
@@ -1983,8 +2015,8 @@
   .foot {
     flex: none;
     display: flex;
-    gap: 2px;
-    padding: 6px;
+    gap: 4px;
+    padding: 8px 10px;
     border-top: 1px solid var(--border);
   }
   .foot-btn {
@@ -1994,11 +2026,12 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    height: 28px;
-    padding: 0 8px;
-    border-radius: var(--radius-xs);
+    height: 30px;
+    padding: 0 10px;
+    border-radius: var(--radius-sm);
     color: var(--muted);
     font-size: var(--fs-xs);
+    font-weight: 500;
     transition:
       background var(--t-fast) var(--ease-out),
       color var(--t-fast) var(--ease-out);
@@ -2009,7 +2042,7 @@
   }
   .foot-btn.active {
     background: var(--surface);
-    box-shadow: 0 0 0 1px var(--border);
+    box-shadow: var(--shadow-sm), 0 0 0 1px var(--border-strong);
     color: var(--accent-strong);
   }
 

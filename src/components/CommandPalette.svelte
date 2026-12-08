@@ -394,6 +394,17 @@
           run: () => deletePages([page.id]),
         },
       );
+      if (app.readId === page.id && readerActions.openFind) {
+        const find = readerActions.openFind;
+        list.push({
+          key: "page-find",
+          group: pg,
+          label: t("shortcuts.action.findInPage"),
+          kbd: modKey("F"),
+          icon: "search",
+          run: () => find(),
+        });
+      }
       if (app.readId === page.id && app.readStorageKeys > 0 && readerActions.resetStorage) {
         const reset = readerActions.resetStorage;
         list.push({
@@ -573,6 +584,25 @@
         spellcheck="false"
         autocomplete="off"
       />
+      {#if searching}
+        <span class="spinner p-spin" aria-hidden="true"></span>
+      {/if}
+      {#if q}
+        <button
+          type="button"
+          class="p-clear"
+          aria-label={t("common.clear")}
+          title={t("common.clear")}
+          onmousedown={(e) => e.preventDefault()}
+          onclick={() => {
+            q = "";
+            active = 0;
+            inputEl?.focus();
+          }}
+        >
+          <Icon name="x" size={13} />
+        </button>
+      {/if}
     </div>
 
     <div class="p-list" id="palette-list" role="listbox" aria-label={t("palette.results")}>
@@ -646,16 +676,18 @@
     justify-content: center;
     padding: 12vh 24px 24px;
     background: var(--scrim);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
     animation: palette-scrim var(--t-fast) var(--ease-out);
   }
   .palette {
     width: 580px;
     max-width: 100%;
-    max-height: 460px;
+    max-height: min(460px, 74vh);
     display: flex;
     flex-direction: column;
     background: var(--surface);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-lg);
     overflow: hidden;
@@ -671,6 +703,8 @@
   }
   .p-search input {
     flex: 1;
+    min-width: 0;
+    min-height: 0;
     border: none;
     background: transparent;
     padding: 2px 0;
@@ -678,6 +712,25 @@
     color: var(--text);
     outline: none;
     box-shadow: none;
+  }
+  .p-spin {
+    color: var(--muted);
+  }
+  .p-clear {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-xs);
+    color: var(--muted);
+    transition:
+      background-color var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
+  }
+  .p-clear:hover {
+    background: var(--sunken);
+    color: var(--text);
   }
 
   .p-list {
@@ -711,13 +764,13 @@
     bottom: 6px;
     width: 2px;
     border-radius: 1px;
-    background: var(--text);
+    background: var(--leaf);
     transform: scaleY(0);
     transform-origin: center;
     transition: transform var(--t-fast) var(--ease-out);
   }
   .p-item.active {
-    background: var(--raised);
+    background: var(--sunken);
     color: var(--text);
   }
   .p-item.active::before {
@@ -735,8 +788,10 @@
     font-weight: 500;
   }
   .p-label mark {
-    background: none;
+    background: var(--warn-soft);
     color: var(--text);
+    border-radius: 2px;
+    padding: 0 2px;
     font-weight: 600;
   }
   .p-kbd {
