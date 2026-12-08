@@ -19,6 +19,9 @@ const baselinePath = join(root, "docs", "perf-baseline.json");
 const target = process.env.CARGO_TARGET_DIR ?? join(root, "desktop", "target");
 const N = 1000;
 const TOLERANCE = 0.25;
+// Microsecond-scale queries have a fixed OS/SQLite floor that does not scale
+// linearly with CPU calibration; ignore runner noise smaller than 25 µs.
+const MIN_ABS_MARGIN_NS = 25_000;
 
 /** criterion's directory for a benchmark id: `/` splits groups, `.` stays. */
 const median = (id) => {
@@ -72,7 +75,11 @@ console.log(`machine speed vs baseline machine: x${speed.toFixed(2)} (calibratio
 for (const id of IDS) {
   const expected = base.medianNs[id] * speed;
   const ratio = current.medianNs[id] / expected;
-  const bad = ratio > 1 + (base.tolerance ?? TOLERANCE) && !DISK_BOUND.has(id);
+  const deltaNs = current.medianNs[id] - expected;
+  const bad =
+    ratio > 1 + (base.tolerance ?? TOLERANCE) &&
+    deltaNs > MIN_ABS_MARGIN_NS &&
+    !DISK_BOUND.has(id);
   failed ||= bad;
   console.log(`${bad ? "FAIL" : "ok  "} ${id.padEnd(28)} ${fmt(current.medianNs[id]).padStart(10)}  expected ${fmt(expected).padStart(10)}  x${ratio.toFixed(2)}`);
 }

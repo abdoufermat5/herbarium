@@ -332,7 +332,14 @@ jobs:
       - name: Download all release assets
         run: |
           mkdir -p assets
-          gh release download "${{ github.ref_name }}" --dir assets
+          for attempt in 1 2 3; do
+            if gh release download "${{ github.ref_name }}" --dir assets --clobber; then
+              exit 0
+            fi
+            echo "gh release download failed (attempt $attempt/3); retrying in 5s..." >&2
+            sleep 5
+          done
+          exit 1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
