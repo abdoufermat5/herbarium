@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-09
+
 ### Changed
 - Full Swiss / Linear Monochrome UI/UX redesign across the entire desktop interface: pure neutral carbon dark surfaces (`#0c0c0d`) and crisp architectural white light surfaces (`#ffffff`), flat `1px` hairline-divided layouts, pure `Geist` + `Geist Mono` typography, restrained flat muted-cobalt accents, and redesigned geometric brand mark and empty-state illustrations.
 - Redesigned application shell and navigation: integrated 36px title bar with centered command palette launcher (`Ctrl/⌘ K`), quick theme toggle, and AI panel trigger (`Ctrl/⌘ J`); streamlined sidebar with flat neutral active indicators, inline reading path progress bars, bounded top-8 tag section with expandable inline filter (`+N more`), and pinned bottom utility dock.
@@ -265,7 +267,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - In-app updates require a signing key pair on the repository (`HERBARIUM_UPDATER_PUBLIC_KEY` variable and `TAURI_SIGNING_PRIVATE_KEY` secret); without them the check reports the missing key and installs must come from the releases page.
 - No sync, mobile app, Markdown notes, page linking, or plugin loader yet — the extension API is in place, but the WASM runtime that would load third-party extensions is future work.
 
-[Unreleased]: https://github.com/abdoufermat5/herbarium/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/abdoufermat5/herbarium/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/abdoufermat5/herbarium/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/abdoufermat5/herbarium/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/abdoufermat5/herbarium/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/abdoufermat5/herbarium/compare/v0.6.0...v0.7.0
