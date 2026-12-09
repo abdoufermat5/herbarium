@@ -138,13 +138,14 @@
 
   const items = $derived.by((): DropdownMenuItem[] => {
     const list: DropdownMenuItem[] = [
-      { header: true, label: t("setup.copy") },
-      { label: t("share.copyCard"), icon: "share", onclick: () => void copyCard() },
-      { divider: true },
-      { header: true, label: t("share.gistHeader") },
+      { id: "h-copy", header: true, label: t("setup.copy") },
+      { id: "copy-card", label: t("share.copyCard"), icon: "share", onclick: () => void copyCard() },
+      { id: "d-gist", divider: true },
+      { id: "h-gist", header: true, label: t("share.gistHeader") },
     ];
     const gist = records.gist;
     list.push({
+      id: "gist-publish",
       label: busy === "gist" ? t("share.working") : gist ? t("share.gistUpdate") : t("share.gistAction"),
       icon: gist ? "refresh-cw" : "globe",
       disabled: !!busy,
@@ -152,14 +153,15 @@
     });
     if (gist) {
       list.push(
-        { label: t("share.open"), icon: "external-link", onclick: () => void api.openExternal(gist.url) },
-        { label: t("share.copyLink"), icon: "file-text", onclick: () => void copyLink(gist.url) },
-        { label: t("share.deleteGist"), icon: "trash-2", danger: true, disabled: !!busy, onclick: () => void unpublish("gist") },
+        { id: "gist-open", label: t("share.open"), icon: "external-link", onclick: () => void api.openExternal(gist.url) },
+        { id: "gist-copy", label: t("share.copyLink"), icon: "file-text", onclick: () => void copyLink(gist.url) },
+        { id: "gist-delete", label: t("share.deleteGist"), icon: "trash-2", danger: true, disabled: !!busy, onclick: () => void unpublish("gist") },
       );
     }
-    list.push({ divider: true }, { header: true, label: t("share.siteHeader") });
+    list.push({ id: "d-site", divider: true }, { id: "h-site", header: true, label: t("share.siteHeader") });
     const site = records.site;
     list.push({
+      id: "site-publish",
       label: busy === "site" ? t("share.working") : site ? t("share.siteUpdate") : t("share.siteAction"),
       icon: site ? "refresh-cw" : "globe",
       disabled: !!busy,
@@ -167,18 +169,18 @@
     });
     if (site) {
       list.push(
-        { label: t("share.open"), icon: "external-link", onclick: () => void api.openExternal(site.url) },
-        { label: t("share.copyLink"), icon: "file-text", onclick: () => void copyLink(site.url) },
-        { label: t("share.removeSite"), icon: "trash-2", danger: true, disabled: !!busy, onclick: () => void unpublish("site") },
+        { id: "site-open", label: t("share.open"), icon: "external-link", onclick: () => void api.openExternal(site.url) },
+        { id: "site-copy", label: t("share.copyLink"), icon: "file-text", onclick: () => void copyLink(site.url) },
+        { id: "site-delete", label: t("share.removeSite"), icon: "trash-2", danger: true, disabled: !!busy, onclick: () => void unpublish("site") },
       );
     }
     if (meta) {
       const m = meta;
       list.push(
-        { divider: true },
-        { header: true, label: t("export.page") },
-        { label: t("export.page"), icon: "upload", onclick: () => void exportPageFile(m) },
-        { label: t("read.exportPrintable"), icon: "printer", onclick: () => void exportPrintablePageFile(m, true) },
+        { id: "d-export", divider: true },
+        { id: "h-export", header: true, label: t("export.page") },
+        { id: "export-html", label: t("export.pageDialog"), icon: "upload", onclick: () => void exportPageFile(m) },
+        { id: "export-print", label: t("read.exportPrintable"), icon: "printer", onclick: () => void exportPrintablePageFile(m, true) },
       );
     }
     return list;

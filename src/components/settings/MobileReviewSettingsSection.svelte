@@ -15,6 +15,10 @@
   let errorMsg = $state("");
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
 
+  const qrDataUrl = $derived(
+    status?.qrSvg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(status.qrSvg)}` : null,
+  );
+
   async function loadStatus() {
     errorMsg = "";
     try {
@@ -113,9 +117,15 @@
 
   {#if status?.running && status.url}
     <div class="mobile-panel">
-      {#if status.qrSvg}
-        <div class="qr-frame" aria-hidden="true">
-          {@html status.qrSvg}
+      {#if qrDataUrl}
+        <div class="qr-frame">
+          <img
+            class="qr-img"
+            src={qrDataUrl}
+            width="156"
+            height="156"
+            alt={t("settings.mobile.scanHint")}
+          />
         </div>
       {/if}
       <div class="mobile-info">
@@ -182,15 +192,21 @@
   }
   .qr-frame {
     flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 172px;
+    height: 172px;
     padding: 8px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: #ffffff;
   }
-  .qr-frame :global(svg) {
+  .qr-img {
     display: block;
-    width: 132px;
-    height: 132px;
+    width: 156px;
+    height: 156px;
+    image-rendering: pixelated;
   }
 
   .mobile-info {

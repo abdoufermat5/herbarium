@@ -141,7 +141,7 @@
   onkeydown={onKeyDown}
   oncontextmenu={(e) => e.preventDefault()}
 >
-  {#each items as item, idx (item.id || item.label || idx)}
+  {#each items as item, idx (item.id ?? idx)}
     {#if item.divider}
       <div class="dropdown-divider" role="separator"></div>
     {:else if item.header}

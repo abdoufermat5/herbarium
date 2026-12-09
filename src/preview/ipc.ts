@@ -116,6 +116,21 @@ const desktop: Record<string, (args: Record<string, unknown>) => unknown> = {
     qrSvg: null,
     dueCount: 0,
   }),
+  mobile_review_start: () => ({
+    running: true,
+    url: "http://192.168.1.42:54321/?t=preview-demo-token",
+    token: "preview-demo-token",
+    qrSvg:
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21" shape-rendering="crispEdges"><rect width="21" height="21" fill="#ffffff"/><path fill="#111111" d="M2,2h7v7h-7zM3,3v5h5v-5zM4,4h3v3h-3zM12,2h7v7h-7zM13,3v5h5v-5zM14,4h3v3h-3zM2,12h7v7h-7zM3,13v5h5v-5zM4,14h3v3h-3zM11,11h2v2h-2zM14,12h2v2h-2zM17,12h2v3h-2zM12,15h3v2h-3zM16,16h3v3h-3z"/></svg>',
+    dueCount: 4,
+  }),
+  mobile_review_stop: () => ({
+    running: false,
+    url: null,
+    token: null,
+    qrSvg: null,
+    dueCount: 0,
+  }),
   check_url_duplicates: () => [],
   "plugin:app|version": () => "preview",
   "plugin:app|name": () => "Herbarium",

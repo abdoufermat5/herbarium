@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+- Fixed a Svelte 5 duplicate-key crash (`each_key_duplicate`) when opening the Share menu in the reader, and hardened `DropdownMenu` and `ContextMenu` item keying against duplicate labels across sections.
+- Fixed Mobile Review QR code rendering on WebKitGTK by displaying the generated QR SVG as a sized `data:image/svg+xml` image inside a fixed quiet-zone frame, and added `mobile_review_start`/`mobile_review_stop` mocks to web preview.
+
 ## [0.9.0] - 2026-12-09
 
 ### Changed
