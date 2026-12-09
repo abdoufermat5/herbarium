@@ -95,35 +95,40 @@
         <h2 id="shortcuts-title" class="display">{t("shortcuts.title")}</h2>
         <p id="shortcuts-hint" class="hint">{t("shortcuts.hint")}</p>
       </div>
-      <button class="btn btn-icon" onclick={onclose} aria-label={t("common.close")} title={t("common.close")}>
+      <button class="btn btn-ghost btn-icon btn-sm" onclick={onclose} aria-label={t("common.close")} title={t("common.close")}>
         <Icon name="x" size={16} />
       </button>
     </header>
 
-    <input
-      class="filter"
-      type="search"
-      placeholder={t("shortcuts.filter")}
-      aria-label={t("shortcuts.filter")}
-      bind:this={filterEl}
-      bind:value={filter}
-    />
+    <div class="controls">
+      <div class="filter-box">
+        <span class="filter-icon" aria-hidden="true"><Icon name="search" size={14} /></span>
+        <input
+          class="filter"
+          type="search"
+          placeholder={t("shortcuts.filter")}
+          aria-label={t("shortcuts.filter")}
+          bind:this={filterEl}
+          bind:value={filter}
+        />
+      </div>
 
-    <div class="tabs" role="group" aria-label={t("shortcuts.sections")}>
-      <button class="tab" class:active={selected === "all"} aria-pressed={selected === "all"} onclick={() => (selected = "all")}>
-        {t("shortcuts.section.all")}
-      </button>
-      {#each sections as s (s.id)}
-        <button class="tab" class:active={selected === s.id} aria-pressed={selected === s.id} onclick={() => (selected = s.id)}>
-          {s.title}
+      <div class="tabs" role="group" aria-label={t("shortcuts.sections")}>
+        <button class="tab" class:active={selected === "all"} aria-pressed={selected === "all"} onclick={() => (selected = "all")}>
+          {t("shortcuts.section.all")}
         </button>
-      {/each}
+        {#each sections as s (s.id)}
+          <button class="tab" class:active={selected === s.id} aria-pressed={selected === s.id} onclick={() => (selected = s.id)}>
+            {s.title}
+          </button>
+        {/each}
+      </div>
     </div>
 
     <div class="body" class:single={visible.length === 1}>
       {#each visible as s (s.id)}
         <section class="sheet" aria-labelledby={`shortcuts-sec-${s.id}`}>
-          <h3 id={`shortcuts-sec-${s.id}`} class="eyebrow">{s.title}</h3>
+          <h3 id={`shortcuts-sec-${s.id}`} class="sec-title">{s.title}</h3>
           <ul>
             {#each s.items as item (item.id)}
               <li>
@@ -134,7 +139,7 @@
                 <div class="keys">
                   {#each item.keys as k, i (i)}
                     {#if i > 0}<span class="or">{t("shortcuts.or")}</span>{/if}
-                    <kbd class="key">{k}</kbd>
+                    <kbd class="kbd key">{k}</kbd>
                   {/each}
                 </div>
               </li>
@@ -156,84 +161,131 @@
     display: flex;
     align-items: flex-start;
     justify-content: center;
-    padding: 10vh 24px 24px;
+    padding: 8vh 24px 24px;
     background: var(--scrim);
     animation: sc-fade var(--t-fast) var(--ease-out);
   }
 
   .dialog {
-    width: 720px;
-    max-width: 100%;
-    max-height: 80vh;
+    width: min(740px, 100%);
+    max-height: 84vh;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 20px 22px;
-    border-radius: var(--radius-lg);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
     box-shadow: var(--shadow-lg);
+    overflow: hidden;
     outline: none;
-    animation: sc-pop 160ms var(--ease-out);
+    animation: sc-pop 130ms var(--ease-out);
   }
 
   .head {
+    flex: none;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
+    padding: 16px 18px 14px 20px;
+    border-bottom: 1px solid var(--border);
   }
 
   h2 {
-    font-size: var(--fs-xl);
+    font-size: var(--fs-lg);
   }
 
   .hint {
     margin-top: 2px;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     color: var(--muted);
   }
 
-  .filter {
-    width: 100%;
-    padding: 7px 10px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+  .controls {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
     background: var(--raised);
+  }
+
+  .filter-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    border: 1px solid var(--border-input);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    color: var(--muted);
+    transition:
+      border-color var(--t-fast) var(--ease-out),
+      box-shadow var(--t-fast) var(--ease-out);
+  }
+  .filter-box:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-ring);
+  }
+  .filter-box:focus-within .filter-icon {
+    color: var(--text-soft);
+  }
+  .filter-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+  }
+
+  .filter {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    padding: 6px 0;
+    border: none;
+    background: transparent;
     color: var(--text);
     font: inherit;
     font-size: var(--fs-sm);
+    outline: none;
+    box-shadow: none;
   }
 
   .tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 4px;
   }
 
   .tab {
-    padding: 4px 10px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    padding: 4px 9px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--text-soft);
+    color: var(--muted-strong);
     font: inherit;
     font-size: var(--fs-xs);
+    font-weight: 500;
     cursor: pointer;
+    transition:
+      background var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
   }
 
   .tab:hover {
-    background: var(--sunken);
+    background: var(--surface-hover);
+    color: var(--text);
   }
 
   .tab.active {
-    background: var(--accent-soft);
-    border-color: var(--accent);
-    color: var(--accent-strong);
+    background: var(--surface-active);
+    border-color: var(--border-strong);
+    color: var(--text);
   }
 
-  .tab:focus-visible,
-  .filter:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 3px var(--accent-ring);
+  .tab:focus-visible {
+    outline: 1.5px solid var(--focus-ring);
+    outline-offset: -1.5px;
   }
 
   .body {
@@ -243,18 +295,21 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
-    gap: 22px 36px;
-    padding-right: 4px;
+    gap: 24px 32px;
+    padding: 18px 20px 22px;
   }
 
   .body.single {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  h3 {
+  .sec-title {
     margin-bottom: 8px;
     padding-bottom: 6px;
     border-bottom: 1px solid var(--border);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    color: var(--muted);
   }
 
   ul {
@@ -267,9 +322,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 14px;
     padding: 7px 0;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--border-subtle);
   }
 
   li:first-child {
@@ -286,11 +341,12 @@
 
   .action {
     font-size: var(--fs-sm);
+    font-weight: 500;
     color: var(--text);
   }
 
   .ctx {
-    font-size: var(--fs-xs);
+    font-size: var(--fs-2xs);
     color: var(--muted);
   }
 
@@ -303,33 +359,20 @@
     gap: 5px;
   }
 
-  /* A key cap: a thin border with a heavier bottom edge, sitting on the page. */
   .key {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 22px;
+    min-width: 24px;
     height: 22px;
     padding: 0 6px;
-    border: 1px solid var(--border);
-    border-bottom: 2px solid var(--border-strong);
-    border-radius: 4px;
-    background: var(--raised);
-    color: var(--text-soft);
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-2xs);
-    line-height: 1;
   }
 
   .or {
-    font-size: var(--fs-xs);
+    font-size: var(--fs-2xs);
     color: var(--muted);
   }
 
   .empty {
     grid-column: 1 / -1;
-    padding: 24px 0;
+    padding: 28px 0;
     text-align: center;
     font-size: var(--fs-sm);
     color: var(--muted);
@@ -344,7 +387,7 @@
   @keyframes sc-pop {
     from {
       opacity: 0;
-      transform: scale(0.98) translateY(-4px);
+      transform: scale(0.985) translateY(-4px);
     }
   }
 

@@ -104,6 +104,7 @@
     (view === "ask" && askBusy),
   );
   const elapsed = $derived(remixing ? Math.max(0, Math.round((now - started) / 1000)) : 0);
+  const showModeTabs = $derived(view === "home" || view === "organize" || view === "ask");
 
   /** Language names in the app's language, for the translate shortcuts. */
   const languageNames = $derived.by(() => {
@@ -214,7 +215,6 @@
     else a.run();
   }
 
-  /** An action that needs AI, before any is set up: point at the way to set it up. */
   async function nudgeSetup() {
     if (checking) return;
     nudging = false;
@@ -225,7 +225,6 @@
 
   function onAskInput() {
     active = note ? 0 : -1;
-    // Grow with the text, up to a few lines.
     if (askEl) {
       askEl.style.height = "auto";
       askEl.style.height = `${Math.min(askEl.scrollHeight, 120)}px`;
@@ -377,7 +376,6 @@
     window.removeEventListener("keydown", onKey, true);
     unlisten?.();
     if (timer) clearInterval(timer);
-    // Back to where the panel was opened from, once the window is live again.
     const el = returnFocus;
     void tick().then(() => {
       const lost = !document.activeElement || document.activeElement === document.body;
@@ -387,56 +385,93 @@
 </script>
 
 <div class="overlay" role="presentation" onmousedown={(e) => e.target === e.currentTarget && !busy && close()}>
-  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="ai-title" class:wide={view === "organize" || view === "ask"}>
+  <div
+    class="ai-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="ai-title"
+    class:wide={view === "organize" || view === "ask"}
+  >
     <header class="head">
-      {#if view === "home" || view === "ask"}
-        <span class="mark"><Icon name="sparkle" size={15} /></span>
+      {#if showModeTabs}
+        <span class="mark"><Icon name="sparkle" size={14} /></span>
       {:else}
-        <button class="btn btn-ghost btn-icon" aria-label={t("common.back")} title={t("common.back")} onclick={back} disabled={busy}>
-          <Icon name="arrow-left" size={15} />
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm btn-icon"
+          aria-label={t("common.back")}
+          title={t("common.back")}
+          onclick={back}
+          disabled={busy}
+        >
+          <Icon name="arrow-left" size={14} />
         </button>
       {/if}
-      <h2 id="ai-title" class="ellipsis">
-        {#if view === "home"}{t("ai.panel")}
-        {:else if view === "ask"}{t("ai.ask.title")}
-        {:else if view === "translate"}{t("remix.preset.translate")}
-        {:else if view === "remixing"}{remixing?.label}
-        {:else}{t("organize.title")}{/if}
-      </h2>
-      {#if (view === "translate" || view === "remixing") && page}
-        <span class="context ellipsis">{page.title || t("common.untitled")}</span>
-      {/if}
+
+      <div class="head-title">
+        <h2 id="ai-title" class="display ellipsis">
+          {#if view === "home"}{t("ai.panel")}
+          {:else if view === "ask"}{t("ai.ask.title")}
+          {:else if view === "translate"}{t("remix.preset.translate")}
+          {:else if view === "remixing"}{remixing?.label}
+          {:else}{t("organize.title")}{/if}
+        </h2>
+        {#if (view === "translate" || view === "remixing") && page}
+          <span class="context ellipsis">{page.title || t("common.untitled")}</span>
+        {/if}
+      </div>
+
       <span class="grow"></span>
-      {#if view === "home" || view === "ask"}
-        <div class="seg mode-tabs" role="tablist" aria-label={t("ai.panel")}>
-          <button
-            type="button"
-            role="tab"
-            class="mode-tab"
-            class:active={view === "home"}
-            aria-selected={view === "home"}
-            disabled={busy}
-            onclick={() => void back()}
-          >
-            {t("ai.tab.actions")}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            class="mode-tab"
-            class:active={view === "ask"}
-            aria-selected={view === "ask"}
-            disabled={busy}
-            onclick={() => openAsk(q.trim())}
-          >
-            {t("ai.tab.askVault")}
-          </button>
-        </div>
-      {/if}
-      <button class="btn btn-ghost btn-icon" aria-label={t("common.close")} title={t("common.close")} onclick={close} disabled={view === "organize" && organizeStep === "applying"}>
-        <Icon name="x" size={15} />
+
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm btn-icon"
+        aria-label={t("common.close")}
+        title={t("common.close")}
+        onclick={close}
+        disabled={view === "organize" && organizeStep === "applying"}
+      >
+        <Icon name="x" size={14} />
       </button>
     </header>
+
+    {#if showModeTabs}
+      <div class="tab-bar" role="tablist" aria-label={t("ai.panel")}>
+        <button
+          type="button"
+          role="tab"
+          class="tab-btn"
+          class:active={view === "home"}
+          aria-selected={view === "home"}
+          disabled={busy}
+          onclick={() => void back()}
+        >
+          {t("ai.tab.actions")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="tab-btn"
+          class:active={view === "organize"}
+          aria-selected={view === "organize"}
+          disabled={busy}
+          onclick={() => openOrganize(organizeScope, false)}
+        >
+          {t("organize.title")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="tab-btn"
+          class:active={view === "ask"}
+          aria-selected={view === "ask"}
+          disabled={busy}
+          onclick={() => openAsk(q.trim())}
+        >
+          {t("ai.tab.askVault")}
+        </button>
+      </div>
+    {/if}
 
     {#if view === "home"}
       <div class="ask">
@@ -465,9 +500,10 @@
           {#if i === 0 || actions[i - 1].group !== a.group}
             <div class="group" role="presentation">
               {#if a.group === "page" && page}
-                {t("ai.groupPage")}<span class="group-title ellipsis">{page.title || t("common.untitled")}</span>
+                <span>{t("ai.groupPage")}</span>
+                <span class="group-title ellipsis">{page.title || t("common.untitled")}</span>
               {:else}
-                {t("ai.groupLibrary")}
+                <span>{t("ai.groupLibrary")}</span>
               {/if}
             </div>
           {/if}
@@ -485,12 +521,12 @@
             onclick={() => runAction(a)}
             onkeydown={(e) => e.key === "Enter" && runAction(a)}
           >
-            <span class="icon"><Icon name={a.icon} size={16} /></span>
+            <span class="icon"><Icon name={a.icon} size={14} /></span>
             <span class="text">
               <span class="label ellipsis">{a.label}</span>
               <span class="hint ellipsis">{a.hint}</span>
             </span>
-            <span class="go"><Icon name="chevron-right" size={13} /></span>
+            <span class="go"><Icon name="chevron-right" size={12} /></span>
           </div>
         {/each}
       </div>
@@ -500,18 +536,21 @@
           <span class="muted small"><span class="spinner tiny"></span>{t("ai.checking")}</span>
         {:else if ready && settings}
           <span class="muted small ellipsis">
-            <span class="dot ok"></span>{t("remix.via", { provider: provider?.label ?? settings.provider, model: settings.model || t("ai.autoShort") })}
+            <span class="dot ok"></span>
+            <span class="mono-num ellipsis">
+              {t("remix.via", { provider: provider?.label ?? settings.provider, model: settings.model || t("ai.autoShort") })}
+            </span>
           </span>
-          <button class="btn btn-xs btn-ghost" onclick={toSettings}>{t("ai.change")}</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick={toSettings}>{t("ai.change")}</button>
         {:else}
           <span class="setup small"><span class="dot warn"></span>{setupText}</span>
-          <button bind:this={setupBtn} class="btn btn-sm btn-primary" onclick={toSettings}>{t("ai.setUp")}</button>
+          <button type="button" bind:this={setupBtn} class="btn btn-sm btn-primary" onclick={toSettings}>{t("ai.setUp")}</button>
         {/if}
       </footer>
     {:else if view === "translate"}
       <div class="ai-body">
         <label class="field">
-          {t("remix.language")}
+          <span>{t("remix.language")}</span>
           <input
             bind:this={languageEl}
             type="text"
@@ -530,17 +569,23 @@
       </div>
       <footer class="ai-foot">
         <span class="muted small">{t("ai.reviewFirst")}</span>
-        <button class="btn btn-sm btn-primary" disabled={!ready || !language.trim()} onclick={() => void remix("translate", note, t("remix.preset.translate"))}>
-          <Icon name="translate" size={13} />{t("remix.preset.translate")}
+        <button
+          type="button"
+          class="btn btn-sm btn-primary"
+          disabled={!ready || !language.trim()}
+          onclick={() => void remix("translate", note, t("remix.preset.translate"))}
+        >
+          <Icon name="translate" size={13} />
+          <span>{t("remix.preset.translate")}</span>
         </button>
       </footer>
     {:else if view === "remixing"}
       <div class="ai-body">
         <div class="working" role="status" aria-live="polite">
           <span class="spinner"></span>
-          <div>
+          <div class="working-copy">
             <strong>{t("ai.remixing")}</strong>
-            <span class="muted small">
+            <span class="muted small mono-num">
               {chars > 0 ? t("remix.writing", { chars: chars.toLocaleString(), seconds: elapsed }) : t("remix.thinking", { seconds: elapsed })}
             </span>
           </div>
@@ -549,7 +594,7 @@
       </div>
       <footer class="ai-foot">
         <span class="muted small">{t("ai.reviewFirst")}</span>
-        <button class="btn btn-sm" onclick={cancelRemix}>{t("common.cancel")}</button>
+        <button type="button" class="btn btn-sm" onclick={cancelRemix}>{t("common.cancel")}</button>
       </footer>
     {:else if view === "ask"}
       <AskVaultFlow
@@ -579,25 +624,26 @@
     display: flex;
     align-items: flex-start;
     justify-content: center;
-    padding: 11vh 24px 24px;
+    padding: 9vh 24px 24px;
     background: var(--scrim);
     animation: fade-in var(--t-fast) var(--ease-out);
   }
-  .panel {
+
+  .ai-modal {
     width: 600px;
     max-width: 100%;
     max-height: 100%;
     display: flex;
     flex-direction: column;
     background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
     box-shadow: var(--shadow-lg);
     overflow: hidden;
-    animation: pop-in var(--t-med) var(--ease-out);
+    animation: pop-in var(--t-fast) var(--ease-out);
   }
-  .panel.wide {
-    width: 680px;
+  .ai-modal.wide {
+    width: 700px;
   }
 
   .head {
@@ -605,74 +651,76 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 10px 10px 10px 14px;
-    border-bottom: 1px solid var(--border);
-  }
-  .head .btn-icon:first-child {
-    margin-left: -6px;
+    padding: 10px 10px 10px 16px;
+    background: var(--surface);
   }
   .mark {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: var(--radius-sm);
-    background: var(--leaf-soft);
-    color: var(--leaf);
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    color: var(--muted);
+  }
+  .head-title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
   }
   h2 {
     margin: 0;
     min-width: 0;
-    font-size: var(--fs-md);
-    font-weight: 500;
+    font-size: var(--fs-sm);
+    font-weight: 560;
     color: var(--text);
   }
   .context {
     min-width: 0;
     flex: 0 1 auto;
     color: var(--muted);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
   }
   .context::before {
-    content: "·";
+    content: "/";
     margin-right: 8px;
+    color: var(--border-hover);
   }
   .grow {
     flex: 1;
   }
-  .mode-tabs {
-    min-height: 28px;
-    padding: 2px;
-  }
-  .mode-tab {
-    display: inline-flex;
+
+  /* Crisp flat tab bar with 1.5px bottom indicator */
+  .tab-bar {
+    flex: none;
+    display: flex;
     align-items: center;
-    justify-content: center;
-    height: 24px;
-    padding: 0 10px;
-    border: none;
-    border-radius: var(--radius-xs);
-    background: transparent;
-    color: var(--muted);
+    gap: 18px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .tab-btn {
+    position: relative;
+    padding: 7px 0 9px;
     font-size: var(--fs-xs);
     font-weight: 500;
+    color: var(--muted);
     white-space: nowrap;
-    cursor: pointer;
-    transition:
-      background var(--t-fast) var(--ease-out),
-      color var(--t-fast) var(--ease-out);
+    transition: color var(--t-fast) var(--ease-out);
   }
-  .mode-tab:hover:not(:disabled) {
+  .tab-btn:hover:not(:disabled) {
     color: var(--text);
   }
-  .mode-tab.active {
-    background: var(--surface);
-    color: var(--accent-strong);
-    box-shadow: var(--shadow-sm), 0 0 0 1px var(--border-strong);
+  .tab-btn.active {
+    color: var(--text);
   }
-  .mode-tab:disabled {
-    opacity: 0.5;
-    cursor: default;
+  .tab-btn.active::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 1.5px;
+    background: var(--accent);
   }
 
   .ask {
@@ -680,43 +728,55 @@
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    padding: 14px 16px 12px;
+    padding: 12px 16px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
   }
   .ask textarea {
     flex: 1;
-    min-height: 24px;
+    min-height: 22px;
     max-height: 120px;
     resize: none;
     border: none;
-    padding: 2px 0;
+    padding: 1px 0;
     background: transparent;
     box-shadow: none;
     outline: none;
     font: inherit;
-    font-size: var(--fs-md);
+    font-size: var(--fs-base);
     line-height: 1.45;
     color: var(--text);
+  }
+  .ask textarea:focus {
+    background: transparent;
+    box-shadow: none;
   }
   .ask .kbd {
     margin-top: 2px;
     opacity: 0.45;
-    transition: opacity var(--t-fast) var(--ease-out);
+    transition: opacity var(--t-fast) var(--ease-out), background var(--t-fast) var(--ease-out);
   }
   .ask .kbd.on {
     opacity: 1;
+    background: var(--surface-active);
+    border-color: var(--border-hover);
+    color: var(--text);
   }
   .ask-hint {
-    margin: -6px 16px 6px;
+    margin: 0;
+    padding: 6px 16px;
+    border-bottom: 1px solid var(--border-subtle);
     color: var(--muted);
     font-size: var(--fs-xs);
   }
   .err {
-    margin: 0 16px 8px;
+    margin: 10px 16px 0;
     padding: 8px 10px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--danger-border);
     background: var(--danger-soft);
     color: var(--danger);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     overflow-wrap: anywhere;
   }
   .ai-body .err {
@@ -724,7 +784,7 @@
   }
 
   /* Shared with the flows shown inside the panel. */
-  .panel :global(.ai-body) {
+  .ai-modal :global(.ai-body) {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
@@ -732,84 +792,82 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-    padding: 16px 18px;
+    padding: 16px;
   }
-  .panel :global(.ai-foot) {
+  .ai-modal :global(.ai-foot) {
     flex: none;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    min-height: 48px;
-    padding: 8px 12px 8px 16px;
+    min-height: 44px;
+    padding: 8px 16px;
     border-top: 1px solid var(--border);
-    background: var(--raised);
+    background: var(--surface);
   }
-  .panel :global(.ai-foot .btn) {
+  .ai-modal :global(.ai-foot .btn) {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     flex: none;
   }
 
-  .panel .list {
+  .ai-modal .list {
     gap: 0;
-    padding: 2px 6px 8px;
-    border-top: 1px solid var(--border);
+    padding: 6px 0 8px;
   }
   .group {
     display: flex;
     align-items: baseline;
     gap: 6px;
     min-width: 0;
-    padding: 12px 10px 4px;
-    font-size: var(--fs-2xs);
+    padding: 10px 16px 5px;
+    font-size: 11px;
     font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
     color: var(--muted);
   }
   .group-title {
     min-width: 0;
-    text-transform: none;
-    letter-spacing: 0;
     font-size: var(--fs-xs);
-    font-weight: 400;
+    font-weight: 450;
+    color: var(--text-soft);
   }
   .group-title::before {
     content: "· ";
+    color: var(--muted);
   }
+
   .item {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 6px 10px;
-    border-radius: var(--radius-sm);
+    gap: 10px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--border-subtle);
     cursor: pointer;
     color: var(--text-soft);
+    transition:
+      background var(--t-instant) var(--ease-out),
+      color var(--t-instant) var(--ease-out);
+  }
+  .item:last-child {
+    border-bottom: none;
   }
   .item.active {
-    background: var(--sunken);
-    color: var(--accent-strong);
+    background: var(--surface-hover);
+    color: var(--text);
   }
   .item.off {
-    opacity: 0.5;
+    opacity: 0.4;
     cursor: default;
   }
   .icon {
     flex: none;
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-sm);
-    background: var(--raised);
-    border: 1px solid var(--border);
-    color: var(--text-soft);
+    display: inline-flex;
+    align-items: center;
+    color: var(--muted);
   }
   .item.active .icon {
-    background: var(--surface);
-    color: var(--leaf);
+    color: var(--text);
   }
   .text {
     flex: 1;
@@ -819,8 +877,9 @@
     gap: 1px;
   }
   .label {
-    font-size: var(--fs-base);
-    font-weight: 500;
+    font-size: var(--fs-sm);
+    font-weight: 480;
+    color: var(--text);
   }
   .hint {
     font-size: var(--fs-xs);
@@ -830,9 +889,11 @@
     flex: none;
     color: var(--muted);
     opacity: 0;
+    transition: opacity var(--t-instant) var(--ease-out);
   }
   .item.active .go {
     opacity: 1;
+    color: var(--text-soft);
   }
 
   .muted {
@@ -856,8 +917,8 @@
   }
   .dot {
     flex: none;
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
   }
   .setup .dot {
@@ -875,7 +936,7 @@
   @keyframes nudge {
     0%,
     100% {
-      background: var(--raised);
+      background: var(--surface);
     }
     30% {
       background: var(--warn-soft);
@@ -886,12 +947,6 @@
     height: 11px;
   }
 
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-size: var(--fs-sm);
-  }
   .langs {
     display: flex;
     flex-wrap: wrap;
@@ -899,47 +954,52 @@
   }
   .lang {
     padding: 4px 10px;
-    border: 1px solid var(--border-strong);
-    border-radius: 999px;
-    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xs);
+    background: var(--bg);
     color: var(--text-soft);
     font-size: var(--fs-xs);
+    font-weight: 500;
     cursor: pointer;
+    transition:
+      background var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
   }
   .lang:hover {
-    background: var(--sunken);
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
+    color: var(--text);
   }
   .lang.on {
-    border-color: var(--leaf);
-    color: var(--leaf);
-    background: var(--leaf-soft);
+    border-color: var(--border-hover);
+    color: var(--text);
+    background: var(--surface-active);
   }
 
   .working {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 18px 4px 4px;
+    gap: 12px;
+    padding: 16px 0 4px;
   }
-  .working div {
+  .working-copy {
     display: flex;
     flex-direction: column;
     gap: 2px;
   }
   .bar {
     position: relative;
-    height: 3px;
-    border-radius: 999px;
+    height: 2px;
     background: var(--sunken);
     overflow: hidden;
   }
   .bar span {
     position: absolute;
     inset: 0 auto 0 0;
-    width: 30%;
-    border-radius: inherit;
-    background: var(--leaf);
-    animation: slide 1.4s var(--ease-out) infinite;
+    width: 32%;
+    background: var(--accent);
+    animation: slide 1.3s var(--ease-out) infinite;
   }
   @keyframes slide {
     from {
@@ -969,7 +1029,7 @@
   @keyframes pop-in {
     from {
       opacity: 0;
-      transform: translateY(-6px);
+      transform: translateY(-4px) scale(0.99);
     }
   }
 </style>

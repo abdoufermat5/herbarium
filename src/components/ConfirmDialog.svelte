@@ -59,29 +59,31 @@
     tabindex="-1"
     bind:this={dialogEl}
   >
-    <div class="head">
-      {#if options.danger}
-        <span class="badge-icon" aria-hidden="true"><Icon name="trash-2" size={18} /></span>
-      {/if}
-      <h2 id="confirm-title" class="display">{options.title}</h2>
-    </div>
-
-    {#if options.subject}
-      <div class="subject">
-        <span class="subject-icon" aria-hidden="true"><Icon name={options.subject.icon} size={15} /></span>
-        <div class="subject-text">
-          <strong class="ellipsis" title={options.subject.label}>{options.subject.label}</strong>
-          {#if options.subject.meta}
-            <span class="subject-meta ellipsis" title={options.subject.meta}>
-              <Icon name="folder" size={11} />
-              {options.subject.meta}
-            </span>
-          {/if}
-        </div>
+    <div class="body">
+      <div class="head">
+        <span class="badge-icon" class:danger={options.danger} aria-hidden="true">
+          <Icon name={options.danger ? "trash-2" : "info"} size={17} />
+        </span>
+        <h2 id="confirm-title" class="display">{options.title}</h2>
       </div>
-    {/if}
 
-    <p id="confirm-message" class="message">{options.message}</p>
+      {#if options.subject}
+        <div class="subject">
+          <span class="subject-icon" aria-hidden="true"><Icon name={options.subject.icon} size={15} /></span>
+          <div class="subject-text">
+            <strong class="ellipsis" title={options.subject.label}>{options.subject.label}</strong>
+            {#if options.subject.meta}
+              <span class="subject-meta ellipsis" title={options.subject.meta}>
+                <Icon name="folder" size={11} />
+                {options.subject.meta}
+              </span>
+            {/if}
+          </div>
+        </div>
+      {/if}
+
+      <p id="confirm-message" class="message">{options.message}</p>
+    </div>
 
     <footer class="actions">
       <button class="btn" bind:this={cancelBtn} onclick={() => answer(false)}>{t("common.cancel")}</button>
@@ -100,53 +102,67 @@
     display: flex;
     align-items: flex-start;
     justify-content: center;
-    padding: 18vh 24px 24px;
+    padding: 16vh 24px 24px;
     background: var(--scrim);
     animation: confirm-fade var(--t-fast) var(--ease-out);
   }
 
   .dialog {
-    width: 420px;
-    max-width: 100%;
+    width: min(440px, 100%);
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+    outline: none;
+    animation: confirm-pop var(--t-fast) var(--ease-out);
+  }
+
+  .body {
     display: flex;
     flex-direction: column;
     gap: 14px;
-    padding: 22px 24px 20px;
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lg);
-    outline: none;
-    animation: confirm-pop var(--t-med) var(--ease-out);
+    padding: 20px 20px 18px;
   }
 
   .head {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
   }
 
   .badge-icon {
     flex: none;
-    width: 36px;
-    height: 36px;
+    width: 30px;
+    height: 30px;
     display: grid;
     place-items: center;
-    border-radius: var(--radius);
+    border-radius: var(--radius-sm);
+    background: var(--sunken);
+    border: 1px solid var(--border);
+    color: var(--text-soft);
+  }
+  .badge-icon.danger {
     background: var(--danger-soft);
+    border-color: var(--danger-border);
     color: var(--danger);
   }
 
   h2 {
-    font-size: var(--fs-xl);
+    font-size: var(--fs-md);
+    line-height: 1.25;
   }
 
   .subject {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 12px;
+    padding: 9px 11px;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    background: var(--sunken);
+    background: var(--raised);
     min-width: 0;
   }
 
@@ -154,7 +170,12 @@
     flex: none;
     display: grid;
     place-items: center;
-    color: var(--muted);
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-xs);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted-strong);
   }
 
   .subject-text {
@@ -165,6 +186,7 @@
   }
 
   .subject-text strong {
+    font-size: var(--fs-sm);
     font-weight: 500;
     color: var(--text);
   }
@@ -173,7 +195,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    font-size: var(--fs-xs);
+    font-size: var(--fs-2xs);
     color: var(--muted);
   }
 
@@ -187,7 +209,9 @@
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-    margin-top: 4px;
+    padding: 12px 20px;
+    border-top: 1px solid var(--border);
+    background: var(--raised);
   }
 
   .btn-destroy {
@@ -203,7 +227,8 @@
   }
 
   .btn-destroy:focus-visible {
-    box-shadow: 0 0 0 3px var(--danger-ring);
+    outline: 1.5px solid var(--danger);
+    outline-offset: 2px;
   }
 
   @keyframes confirm-fade {
@@ -215,7 +240,7 @@
   @keyframes confirm-pop {
     from {
       opacity: 0;
-      transform: translateY(6px);
+      transform: translateY(6px) scale(0.985);
     }
   }
 

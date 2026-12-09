@@ -239,9 +239,9 @@
 
 <div class="ai-body chat-body" bind:this={scrollEl}>
   {#if messages.length === 0 && !streaming}
-    <div class="empty">
-      <span class="empty-icon"><Icon name="sparkle" size={20} /></span>
-      <h3>{t("ai.ask.title")}</h3>
+    <div class="ask-empty">
+      <span class="ask-icon"><Icon name="sparkle" size={18} /></span>
+      <h3 class="display">{t("ai.ask.title")}</h3>
       <p class="desc">{t("ai.ask.desc")}</p>
       <p class="hint">{t("ai.ask.empty")}</p>
     </div>
@@ -249,25 +249,29 @@
     <div class="thread" role="log" aria-live="polite">
       {#each messages as msg, i (i)}
         <article class="msg" class:user={msg.role === "user"} class:assistant={msg.role === "assistant"}>
-          <div class="bubble">
-            {#if msg.role === "user"}
-              <p class="content">{msg.content}</p>
-            {:else}
-              <p class="content">
-                {#each parseSegments(msg.content) as seg, j (j)}
-                  {#if seg.kind === "link"}
-                    <button
-                      type="button"
-                      class="cite-link"
-                      onclick={() => openCitedPage(seg.pageId)}
-                    >{seg.label}</button>
-                  {:else}
-                    {seg.text}
-                  {/if}
-                {/each}
-              </p>
-            {/if}
-          </div>
+          {#if msg.role === "user"}
+            <p class="user-prompt">{msg.content}</p>
+          {:else}
+            <div class="assistant-head">
+              <span class="assistant-icon"><Icon name="sparkle" size={11} /></span>
+              <span class="assistant-label">Herbarium AI</span>
+            </div>
+            <p class="content">
+              {#each parseSegments(msg.content) as seg, j (j)}
+                {#if seg.kind === "link"}
+                  <button
+                    type="button"
+                    class="cite-link"
+                    onclick={() => openCitedPage(seg.pageId)}
+                  >
+                    {seg.label}
+                  </button>
+                {:else}
+                  {seg.text}
+                {/if}
+              {/each}
+            </p>
+          {/if}
 
           {#if msg.role === "assistant" && msg.sources?.length}
             <div class="sources-block">
@@ -280,7 +284,7 @@
                     title={src.snippet || src.title}
                     onclick={() => openCitedPage(src.id)}
                   >
-                    <Icon name="file-text" size={12} />
+                    <Icon name="file-text" size={11} />
                     <span class="ellipsis">{src.title || t("common.untitled")}</span>
                   </button>
                 {/each}
@@ -288,16 +292,16 @@
               <div class="synth-row">
                 <button
                   type="button"
-                  class="btn btn-xs synth-btn"
+                  class="btn btn-xs btn-ghost"
                   disabled={busy || synthesizing}
                   onclick={() => void synthesize(i, msg)}
                 >
                   {#if synthesizing && synthesizingIdx === i}
                     <span class="spinner tiny"></span>
-                    {t("ai.ask.synthesizing")}
+                    <span>{t("ai.ask.synthesizing")}</span>
                   {:else}
-                    <Icon name="plus" size={12} />
-                    {t("ai.ask.synthesize")}
+                    <Icon name="plus" size={11} />
+                    <span>{t("ai.ask.synthesize")}</span>
                   {/if}
                 </button>
               </div>
@@ -308,29 +312,33 @@
 
       {#if streaming}
         <article class="msg assistant streaming">
-          <div class="bubble">
-            {#if streamingText}
-              <p class="content">
-                {#each parseSegments(streamingText) as seg, j (j)}
-                  {#if seg.kind === "link"}
-                    <button
-                      type="button"
-                      class="cite-link"
-                      onclick={() => openCitedPage(seg.pageId)}
-                    >{seg.label}</button>
-                  {:else}
-                    {seg.text}
-                  {/if}
-                {/each}
-                <span class="cursor" aria-hidden="true"></span>
-              </p>
-            {:else}
-              <div class="thinking">
-                <span class="spinner tiny"></span>
-                <span>{t("ai.ask.title")}…</span>
-              </div>
-            {/if}
+          <div class="assistant-head">
+            <span class="assistant-icon"><Icon name="sparkle" size={11} /></span>
+            <span class="assistant-label">Herbarium AI</span>
           </div>
+          {#if streamingText}
+            <p class="content">
+              {#each parseSegments(streamingText) as seg, j (j)}
+                {#if seg.kind === "link"}
+                  <button
+                    type="button"
+                    class="cite-link"
+                    onclick={() => openCitedPage(seg.pageId)}
+                  >
+                    {seg.label}
+                  </button>
+                {:else}
+                  {seg.text}
+                {/if}
+              {/each}
+              <span class="cursor" aria-hidden="true"></span>
+            </p>
+          {:else}
+            <div class="thinking">
+              <span class="spinner tiny"></span>
+              <span>{t("ai.ask.title")}…</span>
+            </div>
+          {/if}
         </article>
       {/if}
     </div>
@@ -344,7 +352,7 @@
 <footer class="ai-foot composer">
   <div class="composer-bar">
     <div class="scope-wrap">
-      <Icon name="folder" size={13} />
+      <Icon name="folder" size={12} />
       <select
         class="scope-select"
         aria-label={t("ai.ask.allFolders")}
@@ -365,8 +373,8 @@
         disabled={busy || synthesizing}
         onclick={clearChat}
       >
-        <Icon name="refresh-cw" size={12} />
-        {t("ai.ask.clear")}
+        <Icon name="refresh-cw" size={11} />
+        <span>{t("ai.ask.clear")}</span>
       </button>
     {/if}
   </div>
@@ -384,7 +392,7 @@
     ></textarea>
 
     {#if streaming}
-      <button type="button" class="btn btn-sm" onclick={stop}>
+      <button type="button" class="btn btn-sm btn-danger" onclick={stop}>
         {t("ai.ask.stop")}
       </button>
     {:else}
@@ -395,7 +403,7 @@
         onclick={() => void send()}
       >
         <Icon name="sparkle" size={13} />
-        {t("ai.ask.send")}
+        <span>{t("ai.ask.send")}</span>
       </button>
     {/if}
   </div>
@@ -403,113 +411,122 @@
 
 <style>
   div.ai-body.chat-body {
-    min-height: 280px;
+    min-height: 300px;
     max-height: 54vh;
+    padding: 0 16px;
   }
 
-  .empty {
+  .ask-empty {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 6px;
     padding: 36px 16px;
     text-align: center;
     margin: auto 0;
   }
 
-  .empty-icon {
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 9999px;
-    background: var(--leaf-soft);
-    color: var(--leaf);
+  .ask-icon {
+    display: inline-flex;
+    color: var(--muted);
     margin-bottom: 4px;
   }
 
-  .empty h3 {
+  .ask-empty h3 {
     margin: 0;
-    font-family: var(--font-display);
-    font-variation-settings: var(--font-display-settings);
-    font-size: calc(var(--fs-lg) * var(--display-size-adjust));
-    font-weight: 500;
+    font-size: var(--fs-md);
+    font-weight: 560;
     color: var(--text);
   }
 
   .desc {
     margin: 0;
-    max-width: 420px;
+    max-width: 44ch;
     color: var(--text-soft);
     font-size: var(--fs-sm);
-    line-height: 1.5;
+    line-height: 1.55;
   }
 
   .hint {
     margin: 2px 0 0;
-    max-width: 420px;
+    max-width: 46ch;
     color: var(--muted);
     font-size: var(--fs-xs);
     line-height: 1.45;
   }
 
+  /* Hairline-divided Q&A stream (zero chat bubbles) */
   .thread {
     display: flex;
     flex-direction: column;
-    gap: 14px;
   }
 
   .msg {
     display: flex;
     flex-direction: column;
     gap: 8px;
+    padding: 14px 0;
+  }
+
+  .msg + .msg {
+    border-top: 1px solid var(--border-subtle);
   }
 
   .msg.user {
-    align-items: flex-end;
+    padding-bottom: 10px;
   }
 
-  .msg.assistant {
-    align-items: flex-start;
+  .msg.user + .msg.assistant {
+    border-top: none;
+    padding-top: 0;
   }
 
-  .bubble {
-    max-width: 92%;
-    padding: 10px 13px;
-    border-radius: var(--radius);
-    font-size: var(--fs-sm);
-    line-height: 1.55;
-  }
-
-  .msg.user .bubble {
-    background: var(--sunken);
-    color: var(--text);
-    border: 1px solid var(--border);
-  }
-
-  .msg.assistant .bubble {
-    max-width: 100%;
-    padding: 12px 14px;
-    background: var(--raised);
-    color: var(--text);
-    border: 1px solid var(--border);
-  }
-
-  .content {
+  .user-prompt {
     margin: 0;
+    color: var(--text);
+    font-size: var(--fs-sm);
+    font-weight: 540;
+    line-height: 1.5;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
+  .assistant-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+  }
+  .assistant-icon {
+    display: inline-flex;
+    color: var(--muted);
+  }
+  .assistant-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+
+  .content {
+    margin: 0;
+    color: var(--text-soft);
+    font-size: var(--fs-sm);
+    line-height: 1.62;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* Surgical muted-cobalt active inline citation */
   .cite-link {
     display: inline;
-    padding: 1px 6px;
+    padding: 0 4px;
     margin: 0 1px;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-xs);
-    background: var(--leaf-soft);
-    color: var(--leaf);
+    border: none;
+    border-bottom: 1px solid var(--accent-border);
+    border-radius: 2px;
+    background: var(--accent-soft);
+    color: var(--accent);
     font: inherit;
     font-size: var(--fs-xs);
     font-weight: 500;
@@ -519,10 +536,9 @@
       background var(--t-fast) var(--ease-out),
       border-color var(--t-fast) var(--ease-out);
   }
-
   .cite-link:hover {
-    border-color: var(--leaf);
-    background: var(--surface);
+    border-bottom-color: var(--accent);
+    background: var(--accent-soft-hover);
   }
 
   .thinking {
@@ -535,14 +551,13 @@
 
   .cursor {
     display: inline-block;
-    width: 2px;
+    width: 1.5px;
     height: 1em;
     margin-left: 2px;
     vertical-align: -2px;
-    background: var(--leaf);
+    background: var(--muted-strong);
     animation: blink 1s steps(2, start) infinite;
   }
-
   @keyframes blink {
     to {
       opacity: 0;
@@ -552,8 +567,9 @@
   .sources-block {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     width: 100%;
+    padding-top: 6px;
   }
 
   .sources-row {
@@ -564,10 +580,8 @@
   }
 
   .sources-label {
-    font-size: var(--fs-2xs);
+    font-size: 11px;
     font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
     color: var(--muted);
     margin-right: 2px;
   }
@@ -577,24 +591,23 @@
     align-items: center;
     gap: 5px;
     max-width: 220px;
-    height: 24px;
-    padding: 0 9px;
+    height: 23px;
+    padding: 0 7px;
     border: 1px solid var(--border);
-    border-radius: 9999px;
-    background: var(--surface);
+    border-radius: var(--radius-xs);
+    background: var(--bg);
     color: var(--text-soft);
-    font-size: var(--fs-xs);
+    font-size: var(--fs-2xs);
     cursor: pointer;
     transition:
       border-color var(--t-fast) var(--ease-out),
       color var(--t-fast) var(--ease-out),
       background var(--t-fast) var(--ease-out);
   }
-
   .source-pill:hover {
-    border-color: var(--leaf);
-    color: var(--leaf);
-    background: var(--leaf-soft);
+    border-color: var(--border-hover);
+    color: var(--text);
+    background: var(--surface-hover);
   }
 
   .synth-row {
@@ -602,34 +615,24 @@
     align-items: center;
   }
 
-  .synth-btn {
-    color: var(--leaf);
-    border-color: var(--border-strong);
-  }
-
-  .synth-btn:hover:not(:disabled) {
-    border-color: var(--leaf);
-    background: var(--leaf-soft);
-  }
-
   .err {
-    margin: 0;
+    margin: 12px 0;
     padding: 8px 10px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--danger-border);
     background: var(--danger-soft);
     color: var(--danger);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     overflow-wrap: anywhere;
   }
 
-  /* --------------------------------------------------------------- composer */
-
+  /* ---- Composer ---- */
   footer.ai-foot.composer {
     flex-direction: column;
     align-items: stretch;
     justify-content: flex-start;
     gap: 8px;
-    padding: 10px 14px 12px;
+    padding: 10px 16px 12px;
   }
 
   .composer-bar {
@@ -647,12 +650,12 @@
   }
 
   .scope-select {
-    height: 26px;
+    height: 24px;
     max-width: 220px;
     padding: 0 8px;
     border: 1px solid var(--border);
     border-radius: var(--radius-xs);
-    background: var(--surface);
+    background: var(--bg);
     color: var(--text-soft);
     font-size: var(--fs-xs);
   }
@@ -665,12 +668,12 @@
 
   .composer-input-row textarea {
     flex: 1;
-    min-height: 34px;
+    min-height: 32px;
     max-height: 120px;
-    padding: 7px 10px;
-    border: 1px solid var(--border-strong);
+    padding: 6px 10px;
+    border: 1px solid var(--border-input);
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: var(--bg);
     color: var(--text);
     font: inherit;
     font-size: var(--fs-sm);
@@ -680,8 +683,9 @@
 
   .composer-input-row textarea:focus {
     outline: none;
-    border-color: var(--border-input-hover);
-    box-shadow: 0 0 0 3px var(--accent-ring);
+    background: var(--bg);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-ring);
   }
 
   .spinner.tiny {

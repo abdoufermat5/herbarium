@@ -89,11 +89,13 @@
     display: flex;
     gap: 6px;
     align-items: center;
+    width: 100%;
   }
   .shortcut input {
-    width: 220px;
+    flex: 1;
+    min-width: 0;
     font-family: var(--mono);
     font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
   }
 </style>

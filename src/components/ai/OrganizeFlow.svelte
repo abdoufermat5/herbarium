@@ -133,7 +133,6 @@
       toast(errorMessage(e), "error");
     }
     await reloadPages(true);
-    // Applied: the panel may close again.
     step = "review";
     onClose();
     if (done.length > 0) {
@@ -178,8 +177,7 @@
     else unlisten = stop;
   });
 
-  // Started from the panel's list: the scope is already chosen. Once only,
-  // so a cancelled plan leaves the options on screen.
+  // Started from the panel's list: the scope is already chosen. Once only.
   let autostarted = false;
   $effect(() => {
     if (autostart && ready && !autostarted) {
@@ -190,7 +188,6 @@
 
   onDestroy(() => {
     destroyed = true;
-    // Closing the panel must not leave the AI working.
     if (step === "working") cancel();
     unlisten?.();
     if (timer) clearInterval(timer);
@@ -199,40 +196,69 @@
 
 <div class="ai-body">
   {#if step === "options"}
-    <p class="muted">{t("organize.intro")}</p>
+    <p class="intro">{t("organize.intro")}</p>
 
     <div class="scopes" role="radiogroup" aria-label={t("organize.scope")}>
-      <button type="button" role="radio" aria-checked={scope === "unsorted"} class="scope" class:on={scope === "unsorted"} onclick={() => (scope = "unsorted")}>
-        <strong>{t("organize.scopeUnsorted")}</strong>
-        <span>{t("organize.scopeUnsortedText", { count: unsortedCount })}</span>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={scope === "unsorted"}
+        class="scope"
+        class:on={scope === "unsorted"}
+        onclick={() => (scope = "unsorted")}
+      >
+        <span class="scope-head">
+          <span class="scope-icon"><Icon name="folders" size={14} /></span>
+          <strong>{t("organize.scopeUnsorted")}</strong>
+          <span class="scope-count mono-num">{unsortedCount}</span>
+        </span>
+        <span class="scope-desc">{t("organize.scopeUnsortedText", { count: unsortedCount })}</span>
       </button>
-      <button type="button" role="radio" aria-checked={scope === "all"} class="scope" class:on={scope === "all"} onclick={() => (scope = "all")}>
-        <strong>{t("organize.scopeAll")}</strong>
-        <span>{t("organize.scopeAllText", { count: app.library.length })}</span>
+
+      <button
+        type="button"
+        role="radio"
+        aria-checked={scope === "all"}
+        class="scope"
+        class:on={scope === "all"}
+        onclick={() => (scope = "all")}
+      >
+        <span class="scope-head">
+          <span class="scope-icon"><Icon name="tree-structure" size={14} /></span>
+          <strong>{t("organize.scopeAll")}</strong>
+          <span class="scope-count mono-num">{app.library.length}</span>
+        </span>
+        <span class="scope-desc">{t("organize.scopeAllText", { count: app.library.length })}</span>
       </button>
     </div>
 
     <label class="field">
-      {t("organize.wishes")}
+      <span>{t("organize.wishes")}</span>
       <textarea rows="2" bind:value={wishes} placeholder={t("organize.wishesPlaceholder")}></textarea>
     </label>
-    {#if error}<p class="err" role="alert">{error}</p>{/if}
+
+    {#if error}
+      <p class="err" role="alert">{error}</p>
+    {/if}
   {:else if step === "working"}
     <div class="working" role="status" aria-live="polite">
       <span class="spinner"></span>
-      <div>
+      <div class="working-copy">
         <strong>{t("organize.working")}</strong>
-        <span class="muted small">{chars > 0 ? t("organize.writing", { chars, seconds: elapsed }) : t("organize.reading", { seconds: elapsed })}</span>
+        <span class="muted small mono-num">
+          {chars > 0 ? t("organize.writing", { chars, seconds: elapsed }) : t("organize.reading", { seconds: elapsed })}
+        </span>
       </div>
     </div>
+    <div class="progress-bar" aria-hidden="true"><span></span></div>
   {:else if plan}
-    <p class="summary">{plan.summary || t("organize.summaryNone")}</p>
+    <p class="summary display">{plan.summary || t("organize.summaryNone")}</p>
     {#if plan.leftOut > 0}
       <p class="muted small note"><Icon name="info" size={12} />{t("organize.leftOut", { count: plan.leftOut })}</p>
     {/if}
     {#if plan.moves.length === 0}
-      <div class="empty">
-        <Icon name="circle-check" size={22} />
+      <div class="in-order">
+        <span class="ok-icon"><Icon name="circle-check" size={18} /></span>
         <strong>{t("organize.inOrder")}</strong>
         <span class="muted small">{t("organize.inOrderText", { count: plan.considered })}</span>
       </div>
@@ -249,11 +275,13 @@
                   onchange={() => toggleGroup(g.moves)}
                   disabled={step === "applying"}
                 />
-                <Icon name={g.isNew ? "folder-plus" : "folder"} size={14} />
-                <strong>{g.to ?? t("organize.topLevel")}</strong>
+                <span class="folder-icon">
+                  <Icon name={g.isNew ? "folder-plus" : "folder"} size={13} />
+                </span>
+                <strong class="ellipsis">{g.to ?? t("organize.topLevel")}</strong>
               </label>
-              {#if g.isNew}<span class="chip-new">{t("organize.newFolder")}</span>{/if}
-              <span class="count">{g.moves.length}</span>
+              {#if g.isNew}<span class="new-label">{t("organize.newFolder")}</span>{/if}
+              <span class="count mono-num">{g.moves.length}</span>
             </header>
             <ul>
               {#each g.moves as m (m.id)}
@@ -263,9 +291,15 @@
                     <span class="what">
                       <span class="title">{m.title}</span>
                       <span class="meta">
-                        {#if m.to !== m.from}{t("organize.from", { folder: m.from ?? t("organize.topLevel") })}{/if}
-                        {#each m.addTags as tag (tag)}<span class="tag">+ {tag}</span>{/each}
-                        {#if m.reason}<span class="reason">{m.reason}</span>{/if}
+                        {#if m.to !== m.from}
+                          <span class="from-pill">{t("organize.from", { folder: m.from ?? t("organize.topLevel") })}</span>
+                        {/if}
+                        {#each m.addTags as tag (tag)}
+                          <span class="tag-add">+{tag}</span>
+                        {/each}
+                        {#if m.reason}
+                          <span class="reason">{m.reason}</span>
+                        {/if}
                       </span>
                     </span>
                   </label>
@@ -281,7 +315,7 @@
 
 <footer class="ai-foot">
   {#if step === "review" && plan && plan.moves.length > 0}
-    <span class="muted small">
+    <span class="muted small mono-num">
       {t("organize.chosen", { count: chosen.length })}{folderCount > 0 ? ` · ${t("organize.newFolders", { count: folderCount })}` : ""}
     </span>
   {:else if step === "options"}
@@ -289,28 +323,43 @@
   {:else}
     <span></span>
   {/if}
+
   <div class="buttons">
     {#if step === "options"}
-      <button class="btn btn-sm btn-primary" onclick={run} disabled={!ready}>
-        <Icon name="sparkle" size={13} />{t("organize.suggest")}
+      <button type="button" class="btn btn-sm btn-primary" onclick={run} disabled={!ready}>
+        <Icon name="sparkle" size={13} />
+        <span>{t("organize.suggest")}</span>
       </button>
     {:else if step === "working"}
-      <button class="btn btn-sm" onclick={cancel}>{t("common.cancel")}</button>
+      <button type="button" class="btn btn-sm" onclick={cancel}>{t("common.cancel")}</button>
     {:else if step === "review"}
-      <button class="btn btn-sm" onclick={onClose}>{plan && plan.moves.length > 0 ? t("organize.discard") : t("common.close")}</button>
+      <button type="button" class="btn btn-sm" onclick={onClose}>
+        {plan && plan.moves.length > 0 ? t("organize.discard") : t("common.close")}
+      </button>
       {#if plan && plan.moves.length > 0}
-        <button class="btn btn-sm" onclick={() => ((step = "options"), (plan = null))}>{t("organize.again")}</button>
-        <button class="btn btn-sm btn-primary" onclick={apply} disabled={chosen.length === 0}>
+        <button type="button" class="btn btn-sm" onclick={() => ((step = "options"), (plan = null))}>
+          {t("organize.again")}
+        </button>
+        <button type="button" class="btn btn-sm btn-primary" onclick={apply} disabled={chosen.length === 0}>
           {t("organize.apply", { count: chosen.length })}
         </button>
       {/if}
     {:else}
-      <button class="btn btn-sm btn-primary" disabled><span class="spinner small"></span>{t("organize.applying")}</button>
+      <button type="button" class="btn btn-sm btn-primary" disabled>
+        <span class="spinner small"></span>
+        <span>{t("organize.applying")}</span>
+      </button>
     {/if}
   </div>
 </footer>
 
 <style>
+  .intro {
+    margin: 0;
+    color: var(--text-soft);
+    font-size: var(--fs-sm);
+    line-height: 1.55;
+  }
   .muted {
     margin: 0;
     color: var(--muted);
@@ -324,6 +373,7 @@
     align-items: center;
     gap: 6px;
   }
+
   .scopes {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -332,115 +382,159 @@
   .scope {
     display: flex;
     flex-direction: column;
-    gap: 3px;
-    padding: 10px 12px;
+    gap: 5px;
+    padding: 11px 13px;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: var(--bg);
     color: var(--text);
     text-align: left;
     cursor: pointer;
+    transition:
+      background var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out);
   }
   .scope:hover {
-    background: var(--sunken);
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
   }
   .scope.on {
-    border-color: var(--leaf);
-    box-shadow: inset 0 0 0 1px var(--leaf);
+    background: var(--surface-active);
+    border-color: var(--border-hover);
   }
-  .scope strong {
+  .scope-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .scope-icon {
+    flex: none;
+    color: var(--muted);
+    display: inline-flex;
+  }
+  .scope.on .scope-icon {
+    color: var(--text);
+  }
+  .scope-head strong {
+    flex: 1;
     font-size: var(--fs-sm);
-    font-weight: 500;
+    font-weight: 540;
   }
-  .scope span {
-    font-size: var(--fs-xs);
+  .scope-count {
+    font-size: var(--fs-2xs);
     color: var(--muted);
   }
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-size: var(--fs-sm);
+  .scope-desc {
+    font-size: var(--fs-xs);
+    color: var(--muted);
+    line-height: 1.45;
   }
-  .field textarea {
-    resize: vertical;
-    font: inherit;
-  }
+
   .err {
     margin: 0;
+    padding: 8px 10px;
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--danger-border);
+    background: var(--danger-soft);
     color: var(--danger);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
   }
+
   .working {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 28px 8px;
+    gap: 12px;
+    padding: 16px 0 4px;
   }
-  .working div {
+  .working-copy {
     display: flex;
     flex-direction: column;
     gap: 2px;
   }
+  .progress-bar {
+    position: relative;
+    height: 2px;
+    background: var(--sunken);
+    overflow: hidden;
+  }
+  .progress-bar span {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 32%;
+    background: var(--accent);
+    animation: org-slide 1.3s var(--ease-out) infinite;
+  }
+  @keyframes org-slide {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(340%);
+    }
+  }
+
   .summary {
     margin: 0;
-    font-family: var(--font-display);
-    font-variation-settings: var(--font-display-settings);
-    font-size-adjust: none;
-    font-size: calc(var(--fs-lg) * var(--display-size-adjust));
-    line-height: 1.4;
+    font-size: var(--fs-md);
+    line-height: 1.45;
+    color: var(--text);
   }
-  .empty {
+
+  .in-order {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 6px;
-    padding: 28px 8px;
-    color: var(--leaf);
+    padding: 28px 12px;
     text-align: center;
   }
+  .ok-icon {
+    display: inline-flex;
+    color: var(--ok);
+  }
+
+  /* Hairline-divided flat review list (zero nested cards) */
   .review {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    border-top: 1px solid var(--border);
   }
   .group {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    overflow: hidden;
+    border-bottom: 1px solid var(--border);
   }
   .group > header {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 12px;
-    background: var(--sunken);
+    padding: 9px 4px;
+    border-bottom: 1px solid var(--border-subtle);
   }
   .group > header .check {
     flex: 1;
     min-width: 0;
   }
+  .folder-icon {
+    display: inline-flex;
+    color: var(--muted);
+  }
+  .new-label {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    padding: 0 5px;
+    border-radius: var(--radius-xs);
+    background: var(--sunken);
+  }
   .check {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 9px;
     cursor: pointer;
     font-size: var(--fs-sm);
-  }
-  .chip-new {
-    padding: 1px 8px;
-    border-radius: 999px;
-    background: var(--leaf-soft);
-    color: var(--leaf);
-    font-size: var(--fs-2xs);
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
   }
   .count {
     color: var(--muted);
     font-size: var(--fs-xs);
-    font-variant-numeric: tabular-nums;
   }
   ul {
     list-style: none;
@@ -448,14 +542,15 @@
     padding: 0;
   }
   li + li {
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--border-subtle);
   }
   .row {
     align-items: flex-start;
-    padding: 7px 12px;
+    padding: 8px 4px 8px 20px;
+    transition: background var(--t-instant) var(--ease-out);
   }
   .row:hover {
-    background: var(--sunken);
+    background: var(--surface-hover);
   }
   .what {
     display: flex;
@@ -464,6 +559,8 @@
     min-width: 0;
   }
   .title {
+    font-weight: 480;
+    color: var(--text);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -471,25 +568,35 @@
   .meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 10px;
+    align-items: center;
+    gap: 4px 8px;
     color: var(--muted);
     font-size: var(--fs-xs);
   }
-  .tag {
-    color: var(--leaf);
+  .from-pill {
+    font-family: var(--mono);
+    font-size: var(--fs-2xs);
+    color: var(--muted-strong);
+  }
+  .tag-add {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 5px;
+    border-radius: var(--radius-xs);
+    background: var(--sunken);
+    color: var(--text-soft);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 500;
   }
   .reason {
-    font-style: italic;
+    color: var(--muted);
   }
+
   .buttons {
     display: flex;
     flex: none;
     gap: 8px;
-  }
-  .buttons .btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
   }
   .spinner.small {
     width: 12px;

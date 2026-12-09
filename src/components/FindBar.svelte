@@ -104,14 +104,16 @@
         title={t("read.find.clear")}
         aria-label={t("read.find.clear")}
       >
-        <Icon name="x" size={12} />
+        <Icon name="x" size={11} />
       </button>
     {/if}
 
     <div class="find-status" aria-live="polite" aria-atomic="true">
       {#if hasQuery}
         {#if total > 0}
-          <span class="find-count">{t("read.find.count", { current, total })}</span>
+          <span class="find-count mono-num" title={t("read.find.count", { current, total })}>
+            {current} / {total}
+          </span>
         {:else}
           <span class="find-none">{t("read.find.noMatches")}</span>
         {/if}
@@ -120,96 +122,101 @@
 
     <span class="find-sep" aria-hidden="true"></span>
 
-    <button
-      type="button"
-      class="find-btn find-opt"
-      class:active={matchCase}
-      aria-pressed={matchCase}
-      onclick={ontogglecase}
-      title={t("read.find.caseSensitive")}
-      aria-label={t("read.find.caseSensitive")}
-    >
-      Aa
-    </button>
+    <div class="find-group">
+      <button
+        type="button"
+        class="find-btn find-opt"
+        class:active={matchCase}
+        aria-pressed={matchCase}
+        onclick={ontogglecase}
+        title={t("read.find.caseSensitive")}
+        aria-label={t("read.find.caseSensitive")}
+      >
+        Aa
+      </button>
 
-    <button
-      type="button"
-      class="find-btn find-opt find-word"
-      class:active={wholeWord}
-      aria-pressed={wholeWord}
-      onclick={ontoggleword}
-      title={t("read.find.wholeWord")}
-      aria-label={t("read.find.wholeWord")}
-    >
-      <span class="word-glyph">ab</span>
-    </button>
+      <button
+        type="button"
+        class="find-btn find-opt find-word"
+        class:active={wholeWord}
+        aria-pressed={wholeWord}
+        onclick={ontoggleword}
+        title={t("read.find.wholeWord")}
+        aria-label={t("read.find.wholeWord")}
+      >
+        <span class="word-glyph">ab</span>
+      </button>
+    </div>
 
     <span class="find-sep" aria-hidden="true"></span>
 
-    <button
-      type="button"
-      class="find-btn"
-      onclick={() => onstep(-1)}
-      disabled={total === 0}
-      title={t("read.find.prev")}
-      aria-label={t("read.find.prev")}
-    >
-      <Icon name="chevron-up" size={14} />
-    </button>
+    <div class="find-group">
+      <button
+        type="button"
+        class="find-btn"
+        onclick={() => onstep(-1)}
+        disabled={total === 0}
+        title={t("read.find.prev")}
+        aria-label={t("read.find.prev")}
+      >
+        <Icon name="chevron-up" size={13} />
+      </button>
 
-    <button
-      type="button"
-      class="find-btn"
-      onclick={() => onstep(1)}
-      disabled={total === 0}
-      title={t("read.find.next")}
-      aria-label={t("read.find.next")}
-    >
-      <Icon name="chevron-down" size={14} />
-    </button>
+      <button
+        type="button"
+        class="find-btn"
+        onclick={() => onstep(1)}
+        disabled={total === 0}
+        title={t("read.find.next")}
+        aria-label={t("read.find.next")}
+      >
+        <Icon name="chevron-down" size={13} />
+      </button>
 
-    <button
-      type="button"
-      class="find-btn find-close"
-      onclick={onclose}
-      title={t("read.find.close")}
-      aria-label={t("read.find.close")}
-    >
-      <Icon name="x" size={14} />
-    </button>
+      <button
+        type="button"
+        class="find-btn find-close"
+        onclick={onclose}
+        title={t("read.find.close")}
+        aria-label={t("read.find.close")}
+      >
+        <Icon name="x" size={13} />
+      </button>
+    </div>
   </div>
 {/if}
 
 <style>
   .find-bar {
     position: absolute;
-    top: 12px;
-    right: 16px;
+    top: 10px;
+    right: 14px;
     z-index: 25;
     display: flex;
     align-items: center;
     gap: 4px;
-    max-width: calc(100% - 32px);
-    padding: 5px 6px 5px 10px;
+    max-width: calc(100% - 28px);
+    padding: 4px 5px 4px 10px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius);
-    box-shadow: var(--shadow-lg);
+    box-shadow: var(--shadow);
     animation: find-in var(--t-fast) var(--ease-out);
-    transition:
-      border-color var(--t-fast) var(--ease-out),
-      box-shadow var(--t-fast) var(--ease-out);
+    transition: border-color var(--t-fast) var(--ease-out);
   }
 
   .find-bar:focus-within {
     border-color: var(--border-hover);
-    box-shadow: var(--shadow-lg), 0 0 0 2px var(--accent-ring);
+  }
+
+  .find-bar:focus-within .find-icon {
+    color: var(--text);
   }
 
   @keyframes find-in {
     from {
       opacity: 0;
-      transform: translateY(-6px);
+      transform: translateY(-4px);
     }
   }
 
@@ -224,25 +231,28 @@
     align-items: center;
     color: var(--muted);
     flex: none;
+    transition: color var(--t-fast) var(--ease-out);
   }
 
   .find-input {
-    min-width: 170px;
-    width: 210px;
-    max-width: 40vw;
+    min-width: 156px;
+    width: 196px;
+    max-width: 36vw;
+    min-height: 24px;
     padding: 2px 4px;
     border: none;
     border-radius: 0;
     background: transparent;
     color: var(--text);
     font-size: var(--fs-sm);
-    line-height: 1.4;
+    line-height: 1.35;
     box-shadow: none;
   }
 
   .find-input:hover,
   .find-input:focus {
     border-color: transparent;
+    background: transparent;
     box-shadow: none;
     outline: none;
   }
@@ -252,9 +262,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 20px;
-    height: 20px;
-    border-radius: 999px;
+    width: 18px;
+    height: 18px;
+    border-radius: var(--radius-xs);
     color: var(--muted);
     transition:
       background var(--t-fast) var(--ease-out),
@@ -262,7 +272,7 @@
   }
 
   .find-clear:hover {
-    background: var(--sunken);
+    background: var(--surface-hover);
     color: var(--text);
   }
 
@@ -273,14 +283,10 @@
   }
 
   .find-count {
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
     font-size: var(--fs-2xs);
-    font-variant-numeric: tabular-nums;
-    color: var(--muted);
-    background: var(--sunken);
-    padding: 2px 6px;
-    border-radius: var(--radius-xs);
+    font-weight: 500;
+    color: var(--muted-strong);
+    padding: 0 5px;
     white-space: nowrap;
     line-height: 1.3;
   }
@@ -289,19 +295,23 @@
     font-size: var(--fs-2xs);
     font-weight: 500;
     color: var(--danger);
-    background: var(--danger-soft);
-    border: 1px solid var(--danger-border);
-    padding: 1px 6px;
-    border-radius: var(--radius-xs);
+    padding: 0 5px;
     white-space: nowrap;
     line-height: 1.3;
   }
 
   .find-sep {
     width: 1px;
-    height: 16px;
+    height: 14px;
     background: var(--border);
     margin: 0 2px;
+    flex: none;
+  }
+
+  .find-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
     flex: none;
   }
 
@@ -310,11 +320,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     border: 1px solid transparent;
     border-radius: var(--radius-xs);
-    color: var(--muted);
+    color: var(--muted-strong);
     transition:
       background var(--t-fast) var(--ease-out),
       border-color var(--t-fast) var(--ease-out),
@@ -322,14 +332,13 @@
   }
 
   .find-btn:hover:not(:disabled) {
-    background: var(--sunken);
+    background: var(--surface-hover);
     color: var(--text);
   }
 
   .find-btn:focus-visible {
-    outline: none;
-    border-color: var(--border-hover);
-    box-shadow: 0 0 0 2px var(--accent-ring);
+    outline: 1.5px solid var(--focus-ring);
+    outline-offset: -1px;
   }
 
   .find-btn:disabled {
@@ -346,9 +355,15 @@
   }
 
   .find-opt.active {
-    background: var(--accent-soft);
+    background: var(--surface-active);
     color: var(--text);
     border-color: var(--border-strong);
+  }
+
+  .find-opt.active:hover:not(:disabled) {
+    background: var(--surface-active);
+    color: var(--text);
+    border-color: var(--border-hover);
   }
 
   .word-glyph {

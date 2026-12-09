@@ -11,7 +11,6 @@
   import { timeAgo, plural } from "../lib/format";
   import { reveal } from "../lib/reveal";
   import Icon from "../lib/Icon.svelte";
-  import Illustration from "../lib/Illustration.svelte";
 
   let entries = $state<TrashEntry[]>([]);
   let loading = $state(true);
@@ -100,207 +99,219 @@
   }
 </script>
 
-<section class="pane" aria-label={t("trash.title")}>
-  <div class="inner">
-    <header class="head">
-      <div class="head-text">
-        <span class="eyebrow">{t("sidebar.library")}</span>
-        <h1 class="display">{t("trash.title")}</h1>
-        <p class="sub">{t("trash.sub")}</p>
-      </div>
-      <div class="head-meta">
-        {#if !loading && !loadError && entries.length > 0}
-          <span class="count">{plural(entries.length, "page")}</span>
-          <button class="btn btn-danger btn-sm" disabled={emptying || busyId !== null} onclick={emptyTrash}>
-            <Icon name="trash-2" size={12} />
-            {emptying ? t("trash.emptying") : t("trash.emptyAction")}
-          </button>
-        {/if}
-      </div>
-    </header>
+<section class="view-shell" aria-label={t("trash.title")}>
+  <header class="view-bar">
+    <div class="bar-left">
+      <span class="bar-icon" aria-hidden="true"><Icon name="trash-2" size={15} /></span>
+      <h1 class="display bar-title">{t("trash.title")}</h1>
+      {#if !loading && !loadError}
+        <span class="badge mono-num">{plural(entries.length, "page")}</span>
+      {/if}
+    </div>
+    <div class="bar-right">
+      {#if !loading && !loadError && entries.length > 0}
+        <button class="btn btn-danger btn-sm" disabled={emptying || busyId !== null} onclick={emptyTrash}>
+          <Icon name="trash-2" size={13} />
+          {emptying ? t("trash.emptying") : t("trash.emptyAction")}
+        </button>
+      {/if}
+    </div>
+  </header>
 
-    {#if loading}
-      <div class="empty">
-        <span class="spinner" aria-hidden="true"></span>
-        <span>{t("trash.loading")}</span>
-      </div>
-    {:else if loadError}
-      <div class="empty">
-        <span class="empty-icon"><Icon name="trash-2" size={20} /></span>
-        <strong>{t("trash.loadFailed")}</strong>
-        <span class="error-text">{loadError}</span>
-        <button class="btn btn-sm" onclick={() => void load()}>{t("trash.retry")}</button>
-      </div>
-    {:else if entries.length === 0}
-      <div class="empty">
-        <div class="empty-art"><Illustration name="empty-pot" size={110} /></div>
-        <strong>{t("trash.empty")}</strong>
-        <span>{t("trash.emptyHint")}</span>
-      </div>
-    {:else}
-      <ul class="rows">
-        {#each entries as entry (entry.id)}
-          <li
-            class="entry"
-            use:reveal
-            animate:flip={{ duration: 180, easing: cubicOut }}
-            out:slide={{ duration: 180, easing: cubicOut }}
-          >
-            <div class="row" out:fade={{ duration: 140 }}>
-              <div class="body">
-                <span class="title">{titleOf(entry)}</span>
-                <span class="meta">
-                  <span class="loc" title={folderOf(entry)}><Icon name="folder" size={11} /><span class="ellipsis">{folderOf(entry)}</span></span>
-                  <span class="when">{t("trash.deleted", { when: timeAgo(entry.deletedAt) })}</span>
-                </span>
+  <div class="view-scroll">
+    <div class="view-container trash-container">
+      {#if loading}
+        <div class="empty">
+          <span class="spinner" aria-hidden="true"></span>
+          <span>{t("trash.loading")}</span>
+        </div>
+      {:else if loadError}
+        <div class="empty">
+          <span class="empty-icon danger-icon"><Icon name="trash-2" size={20} /></span>
+          <strong>{t("trash.loadFailed")}</strong>
+          <span class="error-text">{loadError}</span>
+          <button class="btn btn-sm" onclick={() => void load()}>{t("trash.retry")}</button>
+        </div>
+      {:else if entries.length === 0}
+        <div class="empty">
+          <span class="empty-icon"><Icon name="trash-2" size={20} /></span>
+          <strong>{t("trash.empty")}</strong>
+          <span class="empty-hint">{t("trash.emptyHint")}</span>
+        </div>
+      {:else}
+        <p class="sub">{t("trash.sub")}</p>
+        <ul class="rows">
+          {#each entries as entry (entry.id)}
+            <li
+              class="entry"
+              use:reveal
+              animate:flip={{ duration: 180, easing: cubicOut }}
+              out:slide={{ duration: 180, easing: cubicOut }}
+            >
+              <div class="row" out:fade={{ duration: 140 }}>
+                <span class="row-icon" aria-hidden="true"><Icon name="file-text" size={14} /></span>
+                <div class="body">
+                  <span class="title ellipsis">{titleOf(entry)}</span>
+                  <div class="meta">
+                    <span class="loc" title={folderOf(entry)}>
+                      <Icon name="folder" size={11} />
+                      <span class="ellipsis">{folderOf(entry)}</span>
+                    </span>
+                    <span class="meta-sep" aria-hidden="true">·</span>
+                    <span class="when mono-num">{t("trash.deleted", { when: timeAgo(entry.deletedAt) })}</span>
+                  </div>
+                </div>
+                <div class="actions">
+                  <button
+                    class="btn btn-sm"
+                    disabled={busyId !== null || emptying}
+                    onclick={() => restore(entry)}
+                  >
+                    <Icon name="refresh-cw" size={12} />
+                    {busyId === entry.id ? t("trash.restoring") : t("trash.restore")}
+                  </button>
+                  <button
+                    class="btn btn-ghost btn-sm btn-purge"
+                    disabled={busyId !== null || emptying}
+                    onclick={() => purge(entry)}
+                  >
+                    <Icon name="trash-2" size={12} />
+                    {t("trash.purge")}
+                  </button>
+                </div>
               </div>
-              <div class="actions">
-                <button
-                  class="btn btn-sm"
-                  disabled={busyId !== null || emptying}
-                  onclick={() => restore(entry)}
-                >
-                  <Icon name="refresh-cw" size={12} />
-                  {busyId === entry.id ? t("trash.restoring") : t("trash.restore")}
-                </button>
-                <button
-                  class="btn btn-ghost btn-sm btn-purge"
-                  disabled={busyId !== null || emptying}
-                  onclick={() => purge(entry)}
-                >
-                  <Icon name="trash-2" size={12} />
-                  {t("trash.purge")}
-                </button>
-              </div>
-            </div>
-          </li>
-        {/each}
-      </ul>
-    {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
   </div>
 </section>
 
 <style>
-  .pane {
-    height: 100%;
-    overflow-y: auto;
-  }
-  .inner {
-    max-width: var(--content-w);
-    margin: 0 auto;
-    padding: 48px 40px 72px;
+  .bar-left {
     display: flex;
-    flex-direction: column;
-    gap: 24px;
-    container: trash / inline-size;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .bar-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    flex: none;
+  }
+  .bar-title {
+    font-size: var(--fs-md);
+  }
+  .bar-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 
-  .head {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 24px;
-    flex-wrap: wrap;
-  }
-  .head-text {
-    min-width: 0;
+  .trash-container {
+    max-width: 820px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-  }
-  h1 {
-    font-size: var(--fs-3xl);
-    padding-bottom: 2px;
+    gap: 16px;
+    container: trash / inline-size;
   }
   .sub {
     color: var(--muted);
-    font-size: var(--fs-base);
+    font-size: var(--fs-sm);
   }
-  .head-meta {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding-bottom: 6px;
-    color: var(--muted);
+  .empty-hint {
+    max-width: 380px;
+    line-height: 1.5;
   }
-  .count {
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-xs);
-  }
-
-  .rows {
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--surface);
-    overflow: hidden;
-  }
-  .empty-art {
-    margin-bottom: 8px;
-    color: var(--text-soft);
+  .danger-icon {
+    color: var(--danger);
+    border-color: var(--danger-border);
+    background: var(--danger-soft);
   }
   .error-text {
     max-width: 460px;
     color: var(--danger);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     overflow-wrap: anywhere;
+  }
+
+  .rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
   }
   .entry {
     overflow: hidden;
   }
   .entry + .entry {
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--border-subtle);
   }
   .row {
     display: flex;
     align-items: center;
-    gap: 16px;
-    padding: 14px 18px;
+    gap: 12px;
+    padding: 12px 8px;
     transition: background var(--t-fast) var(--ease-out);
   }
   .row:hover {
-    background: var(--raised);
+    background: var(--surface-hover);
+  }
+  .row-icon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
   }
   .body {
     min-width: 0;
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
   }
   .title {
-    font-size: var(--fs-base);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    color: var(--text);
   }
   .meta {
     display: flex;
     align-items: center;
-    gap: 12px;
-    color: var(--muted);
-    font-size: var(--fs-xs);
+    gap: 6px;
     flex-wrap: wrap;
+    color: var(--muted);
+    font-size: var(--fs-2xs);
   }
   .loc {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    min-width: 0;
+    gap: 4px;
     max-width: 240px;
+    color: var(--muted);
   }
   .loc :global(svg) {
     flex: none;
+  }
+  .meta-sep {
+    opacity: 0.5;
+  }
+  .when {
+    color: var(--muted);
   }
   .actions {
     flex: none;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
   }
   .btn-purge {
     color: var(--muted);
@@ -309,12 +320,17 @@
   .btn-purge:focus-visible:not(:disabled) {
     color: var(--danger);
     background: var(--danger-soft);
+    border-color: var(--danger-border);
   }
 
   @container trash (max-width: 560px) {
     .row {
-      flex-direction: column;
-      align-items: stretch;
+      flex-wrap: wrap;
+      align-items: flex-start;
+    }
+    .actions {
+      width: 100%;
+      padding-left: 26px;
     }
   }
 </style>

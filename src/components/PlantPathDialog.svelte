@@ -21,6 +21,7 @@
   import Icon from "../lib/Icon.svelte";
   import Illustration from "../lib/Illustration.svelte";
   import DropdownMenu, { type DropdownMenuItem } from "./DropdownMenu.svelte";
+  import PageIcon from "./PageIcon.svelte";
   import PathTree from "./PathTree.svelte";
   import VitalityLeaf from "./VitalityLeaf.svelte";
   import type { PageMeta } from "../lib/types";
@@ -526,13 +527,13 @@
 />
 
 <div
-  class="overlay"
+  class="modal-backdrop"
   role="presentation"
   onmousedown={(e) => e.target === e.currentTarget && void requestClose()}
 >
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div
-    class="dialog"
+    class="modal-card plant-dialog"
     role="dialog"
     aria-modal="true"
     aria-labelledby="plant-title"
@@ -541,13 +542,33 @@
     onkeydown={onDialogKey}
   >
     <header class="head">
-      <span class="eyebrow">{t("plant.eyebrow")}</span>
-      <h2 id="plant-title" class="display">{tendId ? t("plant.tendTitle") : t("plant.title")}</h2>
+      <div class="head-left">
+        <div class="head-titles">
+          <span class="head-eyebrow">{t("plant.eyebrow")}</span>
+          <h2 id="plant-title" class="display">{tendId ? t("plant.tendTitle") : t("plant.title")}</h2>
+        </div>
+        {#if count > 0}
+          <span class="badge mono-num">{count}</span>
+        {/if}
+      </div>
+      <button
+        type="button"
+        class="btn btn-ghost btn-icon btn-sm"
+        title={t("common.close")}
+        aria-label={t("common.close")}
+        onclick={() => void requestClose()}
+      >
+        <Icon name="x" size={14} />
+      </button>
     </header>
 
     <div class="body">
       <section class="col pick" aria-label={t("plant.pick")}>
-        <h3 class="eyebrow col-head">{t("plant.pick")}</h3>
+        <div class="col-bar">
+          <h3 class="col-head">{t("plant.pick")}</h3>
+          <span class="col-count mono-num">{matches.length}</span>
+        </div>
+
         <div class="search">
           <Icon name="search" size={14} />
           <input
@@ -575,6 +596,7 @@
                 title={t("plant.folderMenu")}
                 onclick={toggle}
               >
+                <Icon name="folder" size={11} />
                 {t("plant.folder")}
               </button>
             {/snippet}
@@ -589,6 +611,7 @@
                 title={t("plant.tagMenu")}
                 onclick={toggle}
               >
+                <Icon name="hash" size={11} />
                 {t("plant.tag")}
               </button>
             {/snippet}
@@ -625,24 +648,25 @@
                 >
                   <span class="tick" aria-hidden="true">
                     {#if order !== undefined}
-                      <span class="order mono">{order + 1}</span>
+                      <span class="order mono-num">{order + 1}</span>
                     {/if}
                   </span>
+                  <PageIcon page={entry.meta} size={13} />
                   <span class="row-title ellipsis">{titleOf(entry.meta)}</span>
                   {#if entry.meta.folder}
-                    <span class="row-folder mono ellipsis">{entry.meta.folder}</span>
+                    <span class="row-folder mono-num ellipsis">{entry.meta.folder}</span>
                   {/if}
-                  <span class="row-leaf"><VitalityLeaf meta={entry.meta} size={14} /></span>
+                  <span class="row-leaf"><VitalityLeaf meta={entry.meta} size={13} /></span>
                 </button>
               </li>
             {/each}
           </ul>
           {#if hidden > 0}
-            <p class="more-quiet">{t("plant.more", { count: hidden })}</p>
+            <p class="more-quiet mono-num">{t("plant.more", { count: hidden })}</p>
           {/if}
         {:else}
           <div class="pick-empty">
-            <Illustration name="magnifier-leaf" size={72} />
+            <Illustration name="magnifier-leaf" size={68} />
             <p class="pick-empty-title">{t("plant.noMatches")}</p>
             <p class="pick-empty-hint">
               {app.library.length === 0 ? t("plant.noPages") : t("plant.noMatchesHint")}
@@ -652,25 +676,31 @@
       </section>
 
       <section class="col bed" aria-label={t("plant.bed")}>
-        <h3 class="eyebrow col-head">{t("plant.bed")}</h3>
-        <input
-          class="name-input display"
-          class:overlong={nameTooLong}
-          bind:value={name}
-          onkeydown={onNameKey}
-          placeholder={suggestion}
-          aria-label={t("plant.nameLabel")}
-          autocomplete="off"
-          spellcheck="false"
-        />
-        <input
-          class="desc-input"
-          bind:value={description}
-          placeholder={t("plant.descriptionPlaceholder")}
-          aria-label={t("plant.descriptionLabel")}
-          autocomplete="off"
-          spellcheck="false"
-        />
+        <div class="col-bar">
+          <h3 class="col-head">{t("plant.bed")}</h3>
+          <span class="col-count mono-num">{count}</span>
+        </div>
+
+        <div class="meta-fields">
+          <input
+            class="name-input display"
+            class:overlong={nameTooLong}
+            bind:value={name}
+            onkeydown={onNameKey}
+            placeholder={suggestion}
+            aria-label={t("plant.nameLabel")}
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <input
+            class="desc-input"
+            bind:value={description}
+            placeholder={t("plant.descriptionPlaceholder")}
+            aria-label={t("plant.descriptionLabel")}
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </div>
 
         <div class="bed-tools">
           <div class="seg" role="group" aria-label={t("plant.order")}>
@@ -703,7 +733,7 @@
 
         {#if bedRows.length === 0}
           <div class="bed-empty">
-            <Illustration name="seedling" size={80} />
+            <Illustration name="seedling" size={76} />
             <p>{t("plant.bedEmpty")}</p>
           </div>
         {:else}
@@ -732,9 +762,12 @@
                   aria-label={t("plant.grip")}
                   onpointerdown={(e) => startDrag(e, r.i)}
                 >
-                  <Icon name="arrow-up-down" size={13} />
+                  <Icon name="arrow-up-down" size={12} />
                 </button>
-                <span class="bed-num mono">{r.i + 1}</span>
+                <span class="bed-num mono-num">{String(r.i + 1).padStart(2, "0")}</span>
+                {#if r.meta}
+                  <PageIcon page={r.meta} size={13} />
+                {/if}
                 <span class="bed-title ellipsis">{r.title}</span>
                 <button
                   type="button"
@@ -752,7 +785,9 @@
       </section>
 
       <section class="col tree-col" aria-label={t("plant.tree")}>
-        <h3 class="eyebrow col-head">{t("plant.tree")}</h3>
+        <div class="col-bar">
+          <h3 class="col-head">{t("plant.tree")}</h3>
+        </div>
         <div class="tree-stage">
           {#if leavingSeed}
             <div class="tree-layer leave" aria-hidden="true">
@@ -760,7 +795,7 @@
                 seed={leavingSeed}
                 read={count}
                 total={count}
-                size={260}
+                size={252}
                 detail="full"
                 animate={false}
                 highlight={hovered}
@@ -773,7 +808,7 @@
                 seed={treeSeed}
                 read={count}
                 total={count}
-                size={260}
+                size={252}
                 detail="full"
                 animate={false}
                 highlight={hovered}
@@ -782,8 +817,10 @@
             </div>
           {/key}
         </div>
-        <p class="tree-caption">{t("plant.treeCaption")}</p>
-        <p class="tree-meta mono">{t("plant.treeMeta", { count })}</p>
+        <div class="tree-footer">
+          <p class="tree-caption">{t("plant.treeCaption")}</p>
+          <p class="tree-meta mono-num">{t("plant.treeMeta", { count })}</p>
+        </div>
       </section>
     </div>
 
@@ -807,93 +844,123 @@
 </div>
 
 <style>
-  .overlay {
-    position: fixed;
-    inset: 0;
-    z-index: var(--z-modal);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-    background: var(--scrim);
-    animation: plant-scrim var(--t-fast) var(--ease-out);
-  }
-  .dialog {
-    width: min(980px, 92vw);
-    height: min(680px, 88vh);
-    display: flex;
-    flex-direction: column;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lg);
-    overflow: hidden;
+  .plant-dialog {
+    width: min(1020px, 94vw);
+    height: min(696px, 88vh);
+    max-height: 88vh;
     outline: none;
-    animation: plant-rise var(--t-med) var(--ease-out);
-  }
-  @keyframes plant-scrim {
-    from {
-      opacity: 0;
-    }
-  }
-  @keyframes plant-rise {
-    from {
-      opacity: 0;
-      transform: translateY(6px);
-    }
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-lg);
   }
 
+  /* --------------------------------------------------------------- header */
+
   .head {
-    padding: 16px 20px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 18px;
     border-bottom: 1px solid var(--border);
+    background: var(--surface);
   }
+
+  .head-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .head-titles {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .head-eyebrow {
+    font-size: var(--fs-2xs);
+    font-weight: 500;
+    color: var(--muted);
+    line-height: 1.2;
+  }
+
   .head h2 {
-    margin: 2px 0 0;
-    font-size: var(--fs-xl);
+    margin: 0;
+    font-size: var(--fs-lg);
+    line-height: 1.15;
   }
+
+  /* --------------------------------------------------------------- columns */
 
   .body {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) 300px;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.05fr) 292px;
   }
+
   .col {
     min-height: 0;
     display: flex;
     flex-direction: column;
     padding: 14px 16px 16px;
   }
+
   .pick,
   .bed {
     border-right: 1px solid var(--border);
   }
+
+  .col-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+    width: 100%;
+  }
+
   .col-head {
-    margin: 0 0 10px;
+    margin: 0;
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    color: var(--muted);
+  }
+
+  .col-count {
+    font-size: var(--fs-2xs);
+    color: var(--muted);
   }
 
   /* ---------------------------------------------------------------- pick */
+
   .search {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 9px;
+    padding: 5px 9px;
     border: 1px solid var(--border-input);
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: var(--bg);
     color: var(--muted);
     transition:
       border-color var(--t-fast) var(--ease-out),
-      box-shadow var(--t-fast) var(--ease-out);
+      background var(--t-fast) var(--ease-out);
   }
+
   .search:focus-within {
+    background: var(--surface);
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-ring);
   }
+
   .search input {
     flex: 1;
     min-width: 0;
-    padding: 2px 0;
+    min-height: 24px;
+    padding: 0;
     border: 0;
     background: transparent;
     outline: none;
@@ -902,9 +969,12 @@
     color: var(--text);
     appearance: none;
   }
+
   .search input:focus {
     box-shadow: none;
+    background: transparent;
   }
+
   .search input::-webkit-search-cancel-button {
     display: none;
   }
@@ -916,21 +986,27 @@
     gap: 6px;
     margin: 10px 0;
   }
+
   .quick-chip {
-    background: var(--sunken);
+    background: var(--surface);
     color: var(--text-soft);
     text-transform: none;
     letter-spacing: 0;
-    font-size: var(--fs-xs);
-    padding: 2px 9px;
-    border: 1px solid transparent;
+    font-size: var(--fs-2xs);
+    font-weight: 500;
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xs);
     transition:
       background var(--t-fast) var(--ease-out),
-      border-color var(--t-fast) var(--ease-out);
+      border-color var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
   }
+
   .quick-chip:hover {
-    background: var(--raised);
+    background: var(--surface-hover);
     border-color: var(--border-strong);
+    color: var(--text);
   }
 
   .results {
@@ -941,72 +1017,89 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+    border-top: 1px solid var(--border);
   }
+
+  .results li {
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
   .pick-row {
     display: flex;
     align-items: center;
     gap: 8px;
     width: 100%;
     padding: 7px 6px;
-    border-radius: var(--radius-xs);
+    border-radius: 0;
     text-align: left;
     font-size: var(--fs-sm);
     color: var(--text);
-    transition: background 120ms var(--ease-out);
+    transition: background var(--t-instant) var(--ease-out);
   }
+
   .pick-row:hover,
   .pick-row.active {
-    background: var(--sunken);
+    background: var(--surface-hover);
   }
+
+  .pick-row.chosen {
+    background: var(--surface-active);
+  }
+
   .pick-row:active {
     scale: 1;
   }
+
   .tick {
     flex: none;
     display: grid;
     place-items: center;
-    width: 18px;
-    height: 18px;
+    width: 17px;
+    height: 17px;
     box-sizing: border-box;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-xs);
-    background: var(--surface);
+    background: var(--bg);
     color: var(--on-accent);
     transition:
-      background 120ms var(--ease-out),
-      border-color 120ms var(--ease-out);
+      background var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out);
   }
+
   .chosen .tick {
     background: var(--accent-fill);
     border-color: var(--accent-fill);
   }
+
   .order {
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-2xs);
+    font-size: 10px;
+    font-weight: 600;
     line-height: 1;
   }
+
   .row-title {
     flex: 1;
     min-width: 0;
   }
+
   .row-folder {
     flex: none;
-    max-width: 34%;
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-2xs);
+    max-width: 30%;
+    font-size: 10.5px;
     color: var(--muted);
   }
+
   .row-leaf {
     flex: none;
     display: inline-flex;
   }
+
   .more-quiet {
     margin: 8px 0 0;
-    font-size: var(--fs-xs);
+    font-size: var(--fs-2xs);
     color: var(--muted);
   }
+
   .pick-empty {
     flex: 1;
     min-height: 0;
@@ -1014,15 +1107,18 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 6px;
     padding: 16px;
     text-align: center;
   }
+
   .pick-empty-title {
     margin: 4px 0 0;
     font-size: var(--fs-sm);
+    font-weight: 500;
     color: var(--text-soft);
   }
+
   .pick-empty-hint {
     margin: 0;
     max-width: 32ch;
@@ -1031,57 +1127,76 @@
   }
 
   /* ----------------------------------------------------------------- bed */
+
+  .meta-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0 0 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
   .name-input {
     width: 100%;
-    padding: 4px 2px 8px;
+    min-height: 0;
+    padding: 2px 0 6px;
     border: 0;
-    border-bottom: 1px solid var(--border-strong);
+    border-bottom: 1px solid var(--border);
     border-radius: 0;
     background: transparent;
     font-family: var(--font-display);
     font-variation-settings: var(--font-display-settings);
     font-size-adjust: none;
-    font-size: calc(var(--fs-2xl) * var(--display-size-adjust));
+    font-size: calc(var(--fs-xl) * var(--display-size-adjust));
     font-weight: var(--display-weight);
     letter-spacing: var(--display-tracking);
     color: var(--text);
     outline: none;
     transition: border-color var(--t-fast) var(--ease-out);
   }
+
   .name-input:hover {
-    border-color: var(--border-hover);
+    border-color: var(--border-strong);
   }
+
   .name-input:focus {
+    background: transparent;
     border-color: var(--accent);
     box-shadow: none;
   }
+
   .name-input.overlong {
     border-color: var(--danger);
   }
+
   .desc-input {
-    margin-top: 8px;
     width: 100%;
-    padding: 4px 2px;
+    min-height: 0;
+    padding: 2px 0 0;
     border: 0;
     border-radius: 0;
     background: transparent;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     color: var(--text-soft);
     outline: none;
   }
+
   .desc-input:focus {
+    background: transparent;
     box-shadow: none;
     border-color: transparent;
   }
+
   .bed-tools {
     display: flex;
     justify-content: flex-start;
     margin: 10px 0;
   }
+
   .order-btn {
     width: auto;
-    padding: 0 8px;
-    font-size: var(--fs-xs);
+    padding: 0 9px;
+    font-size: var(--fs-2xs);
     white-space: nowrap;
   }
 
@@ -1094,10 +1209,12 @@
     justify-content: center;
     gap: 10px;
     padding: 16px;
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--radius);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--raised);
     text-align: center;
   }
+
   .bed-empty p {
     margin: 0;
     max-width: 30ch;
@@ -1113,33 +1230,37 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+    border-top: 1px solid var(--border);
   }
+
   .bed-row {
     position: relative;
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 6px;
-    margin-bottom: 2px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-xs);
-    background: var(--surface);
+    padding: 7px 6px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: transparent;
     font-size: var(--fs-sm);
     color: var(--text);
     cursor: default;
     outline: none;
+    transition: background var(--t-instant) var(--ease-out);
   }
+
   .bed-row:hover,
   .bed-row:focus-visible {
-    background: var(--raised);
-    border-color: var(--border);
+    background: var(--surface-hover);
   }
+
   .bed-row.dragging {
-    z-index: 1;
+    z-index: 2;
     background: var(--surface);
-    border-color: var(--border-strong);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-xs);
     box-shadow: var(--shadow);
   }
+
   .grip {
     flex: none;
     display: grid;
@@ -1151,26 +1272,30 @@
     touch-action: none;
     border-radius: var(--radius-xs);
   }
+
   .grip:hover {
     color: var(--text-soft);
   }
+
   .grip:active {
     cursor: grabbing;
     scale: 1;
   }
+
   .bed-num {
     flex: none;
-    min-width: 14px;
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-2xs);
+    min-width: 18px;
+    font-size: 10.5px;
+    font-weight: 500;
     color: var(--muted);
     text-align: right;
   }
+
   .bed-title {
     flex: 1;
     min-width: 0;
   }
+
   .bed-remove {
     flex: none;
     display: grid;
@@ -1180,83 +1305,98 @@
     border-radius: var(--radius-xs);
     color: var(--muted);
   }
+
   .bed-remove:hover {
     background: var(--danger-soft);
     color: var(--danger);
   }
 
   /* ---------------------------------------------------------------- tree */
+
   .tree-col {
     align-items: center;
     justify-content: flex-start;
     text-align: center;
-    background: var(--surface);
+    background: var(--raised);
   }
-  .tree-col .col-head {
-    align-self: flex-start;
-  }
+
   .tree-stage {
     display: grid;
     place-items: end center;
-    width: 260px;
+    width: 248px;
     max-width: 100%;
     margin: auto 0 0;
-    color: var(--text-soft);
+    color: var(--muted-strong);
   }
+
   .tree-layer {
     grid-area: 1 / 1;
     width: 100%;
     transform-origin: 50% 85%;
   }
+
   .tree-layer :global(svg.tree) {
     width: 100%;
     height: auto;
     display: block;
   }
+
   .tree-layer.enter {
-    animation: tree-in 300ms var(--ease-spring) both;
+    animation: tree-in 260ms var(--ease-out) both;
   }
+
   .tree-layer.leave {
     animation: tree-out 120ms var(--ease-out) both;
   }
+
   @keyframes tree-in {
     from {
       opacity: 0;
-      transform: scale(0.96);
+      transform: scale(0.97);
     }
   }
+
   @keyframes tree-out {
     to {
       opacity: 0;
     }
   }
+
+  .tree-footer {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+  }
+
   .tree-caption {
-    margin: 12px 0 0;
+    margin: 0;
     font-family: var(--font-display);
     font-variation-settings: var(--font-display-settings);
-    font-size-adjust: none;
-    font-size: calc(var(--fs-base) * var(--display-size-adjust));
-    font-weight: var(--display-weight);
-    letter-spacing: var(--display-tracking);
-    line-height: var(--display-leading);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    letter-spacing: -0.015em;
     color: var(--text-soft);
   }
+
   .tree-meta {
-    margin: 4px 0 0;
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
+    margin: 0;
     font-size: var(--fs-2xs);
     color: var(--muted);
   }
 
   /* -------------------------------------------------------------- footer */
+
   .foot {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 16px;
+    padding: 12px 18px;
     border-top: 1px solid var(--border);
+    background: var(--surface);
   }
+
   .esc-hint {
     display: inline-flex;
     align-items: center;
@@ -1264,17 +1404,20 @@
     font-size: var(--fs-xs);
     color: var(--muted);
   }
+
   .foot-gap {
     flex: 1;
   }
+
   .foot-mod {
     color: var(--muted);
   }
+
   .tip {
     display: inline-flex;
   }
 
-  /* Narrow window: one column, body scrolls, the tree shrinks. */
+  /* Narrow window: one column, body scrolls, preview shrinks cleanly */
   @media (max-width: 899px) {
     .body {
       display: block;
@@ -1291,7 +1434,7 @@
       max-height: 220px;
     }
     .pick-empty {
-      min-height: 170px;
+      min-height: 160px;
       flex: none;
     }
     .bed-list {
@@ -1300,11 +1443,11 @@
     }
     .bed-empty {
       flex: none;
-      min-height: 150px;
+      min-height: 140px;
     }
     .tree-stage {
       width: 170px;
-      margin: 12px 0 0;
+      margin: 10px 0 0;
     }
     .tree-col {
       padding-bottom: 18px;
@@ -1312,8 +1455,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .overlay,
-    .dialog,
     .tree-layer.enter,
     .tree-layer.leave {
       animation: none;

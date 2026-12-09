@@ -4,14 +4,29 @@
   import { confirmAction } from "../lib/confirm.svelte";
   import { t } from "../lib/i18n.svelte";
   import { digestPng, shareCard } from "../lib/share";
-  import type { PublishRecord, PublishTarget } from "../lib/types";
+  import { exportPageFile, exportPrintablePageFile } from "../lib/exports";
+  import type { PageMeta, PublishRecord, PublishTarget } from "../lib/types";
   import Icon from "../lib/Icon.svelte";
   import DropdownMenu, { type DropdownMenuItem } from "./DropdownMenu.svelte";
 
-  let { id, title, html, disabled = false }: { id: string; title: string; html: string; disabled?: boolean } = $props();
+  let {
+    id,
+    title,
+    html,
+    meta,
+    disabled = false,
+  }: {
+    id: string;
+    title: string;
+    html: string;
+    meta?: PageMeta;
+    disabled?: boolean;
+  } = $props();
 
   let records = $state<Partial<Record<PublishTarget, PublishRecord>>>({});
   let busy = $state<PublishTarget | null>(null);
+
+  const isPublished = $derived(!!records.gist || !!records.site);
 
   async function loadRecords(pageId: string) {
     try {
@@ -123,6 +138,7 @@
 
   const items = $derived.by((): DropdownMenuItem[] => {
     const list: DropdownMenuItem[] = [
+      { header: true, label: t("setup.copy") },
       { label: t("share.copyCard"), icon: "share", onclick: () => void copyCard() },
       { divider: true },
       { header: true, label: t("share.gistHeader") },
@@ -130,59 +146,103 @@
     const gist = records.gist;
     list.push({
       label: busy === "gist" ? t("share.working") : gist ? t("share.gistUpdate") : t("share.gistAction"),
+      icon: gist ? "refresh-cw" : "globe",
       disabled: !!busy,
       onclick: () => void publish("gist"),
     });
     if (gist) {
       list.push(
         { label: t("share.open"), icon: "external-link", onclick: () => void api.openExternal(gist.url) },
-        { label: t("share.copyLink"), onclick: () => void copyLink(gist.url) },
-        { label: t("share.deleteGist"), danger: true, disabled: !!busy, onclick: () => void unpublish("gist") },
+        { label: t("share.copyLink"), icon: "file-text", onclick: () => void copyLink(gist.url) },
+        { label: t("share.deleteGist"), icon: "trash-2", danger: true, disabled: !!busy, onclick: () => void unpublish("gist") },
       );
     }
     list.push({ divider: true }, { header: true, label: t("share.siteHeader") });
     const site = records.site;
     list.push({
       label: busy === "site" ? t("share.working") : site ? t("share.siteUpdate") : t("share.siteAction"),
+      icon: site ? "refresh-cw" : "globe",
       disabled: !!busy,
       onclick: () => void publish("site"),
     });
     if (site) {
       list.push(
         { label: t("share.open"), icon: "external-link", onclick: () => void api.openExternal(site.url) },
-        { label: t("share.copyLink"), onclick: () => void copyLink(site.url) },
-        { label: t("share.removeSite"), danger: true, disabled: !!busy, onclick: () => void unpublish("site") },
+        { label: t("share.copyLink"), icon: "file-text", onclick: () => void copyLink(site.url) },
+        { label: t("share.removeSite"), icon: "trash-2", danger: true, disabled: !!busy, onclick: () => void unpublish("site") },
+      );
+    }
+    if (meta) {
+      const m = meta;
+      list.push(
+        { divider: true },
+        { header: true, label: t("export.page") },
+        { label: t("export.page"), icon: "upload", onclick: () => void exportPageFile(m) },
+        { label: t("read.exportPrintable"), icon: "printer", onclick: () => void exportPrintablePageFile(m, true) },
       );
     }
     return list;
   });
 </script>
 
-<DropdownMenu {items} align="right" ariaLabel={t("share.label")}>
+<DropdownMenu {items} align="right" class="share-dropdown" ariaLabel={t("share.label")}>
   {#snippet trigger({ open, toggle })}
     <button
-      class="btn btn-sm details-btn"
-      class:active={open || !!records.gist || !!records.site}
+      type="button"
+      class="btn btn-sm share-btn"
+      class:open
+      class:published={isPublished}
       aria-expanded={open}
       aria-haspopup="menu"
+      aria-label={t("share.label")}
       onclick={toggle}
       {disabled}
       title={t("share.hint")}
     >
       {#if busy}<span class="spinner small"></span>{:else}<Icon name="share" size={14} />{/if}
-      {t("share.label")}
+      <span class="share-lbl">{t("share.label")}</span>
+      {#if isPublished}
+        <span class="pub-dot" aria-hidden="true"></span>
+      {/if}
     </button>
   {/snippet}
 </DropdownMenu>
 
 <style>
-  .details-btn.active {
-    background: var(--sunken);
-    border-color: var(--border-hover);
-    color: var(--accent-strong);
+  .share-btn {
+    position: relative;
+    padding-inline: 8px;
   }
+
+  .share-btn.open {
+    background: var(--surface-active);
+    border-color: transparent;
+    color: var(--text);
+  }
+
+  .share-btn.published {
+    color: var(--text);
+  }
+
+  .pub-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--ok);
+    flex: none;
+  }
+
   .small {
     width: 12px;
     height: 12px;
+  }
+
+  @media (max-width: 1120px) {
+    .share-lbl {
+      display: none;
+    }
+    .share-btn {
+      padding-inline: 7px;
+    }
   }
 </style>

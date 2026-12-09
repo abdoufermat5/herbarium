@@ -108,31 +108,39 @@
 
   {#if app.review.strategy === "fsrs"}
     <SettingRow title={t("review.cfg.retention")} hint={t("review.cfg.retentionHint")}>
-      <input
-        type="number"
-        min="70"
-        max="97"
-        step="1"
-        value={retentionPercent()}
-        aria-label={t("review.cfg.retention")}
-        disabled={saving}
-        onchange={commitRetention}
-      />
+      <div class="unit-input">
+        <input
+          class="mono-num"
+          type="number"
+          min="70"
+          max="97"
+          step="1"
+          value={retentionPercent()}
+          aria-label={t("review.cfg.retention")}
+          disabled={saving}
+          onchange={commitRetention}
+        />
+        <span class="unit-tag mono-num" aria-hidden="true">%</span>
+      </div>
     </SettingRow>
   {/if}
 
   {#if app.review.strategy === "multiply"}
     <SettingRow title={t("review.cfg.multiplier")} hint={t("review.cfg.multiplierHint")}>
-      <input
-        type="number"
-        min="1.1"
-        max="10"
-        step="0.1"
-        value={app.review.multiplier}
-        aria-label={t("review.cfg.multiplier")}
-        disabled={saving}
-        onchange={commitMultiplier}
-      />
+      <div class="unit-input">
+        <input
+          class="mono-num"
+          type="number"
+          min="1.1"
+          max="10"
+          step="0.1"
+          value={app.review.multiplier}
+          aria-label={t("review.cfg.multiplier")}
+          disabled={saving}
+          onchange={commitMultiplier}
+        />
+        <span class="unit-tag mono-num" aria-hidden="true">×</span>
+      </div>
     </SettingRow>
   {/if}
 
@@ -208,6 +216,22 @@
 
 <style>
   .list-input {
-    width: 220px;
+    width: 100%;
+  }
+  .unit-input {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+  }
+  .unit-input input {
+    padding-right: 30px;
+  }
+  .unit-tag {
+    position: absolute;
+    right: 10px;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+    pointer-events: none;
   }
 </style>

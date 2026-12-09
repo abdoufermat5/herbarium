@@ -161,92 +161,99 @@
     tabindex="-1"
     bind:this={dialogEl}
   >
-    <h2 id="picker-title" class="display">{options.title ?? t("folderPicker.title")}</h2>
+    <header class="dlg-head">
+      <h2 id="picker-title" class="display">{options.title ?? t("folderPicker.title")}</h2>
+      <button class="btn btn-ghost btn-icon btn-sm" onclick={cancel} aria-label={t("common.close")} title={t("common.close")}>
+        <Icon name="x" size={15} />
+      </button>
+    </header>
 
-    <div class="search">
-      <Icon name="search" size={14} />
-      <input
-        bind:this={searchEl}
-        bind:value={query}
-        type="search"
-        placeholder={t("folderPicker.search")}
-        aria-label={t("folderPicker.search")}
-        autocomplete="off"
-        spellcheck="false"
-        onkeydown={onSearchKey}
-      />
-    </div>
-
-    <div
-      class="list"
-      role="listbox"
-      aria-label={t("folderPicker.list")}
-      tabindex="-1"
-      bind:this={listEl}
-      onkeydown={onListKey}
-    >
-      {#if showRoot}
-        <button
-          class="row"
-          role="option"
-          aria-selected={selected === null}
-          class:selected={selected === null}
-          onclick={() => (selected = null)}
-          ondblclick={choose}
-        >
-          <Icon name="folder-open" size={14} />
-          <span class="ellipsis">{t("folderPicker.root")}</span>
-          {#if selected === null}<Icon name="check" size={13} />{/if}
-        </button>
-      {/if}
-      {#each rows as row (row.path)}
-        <button
-          class="row"
-          role="option"
-          aria-selected={selected === row.path}
-          aria-disabled={row.disabled}
-          class:selected={selected === row.path}
-          disabled={row.disabled}
-          style:padding-left={needle ? undefined : `${10 + row.depth * 16}px`}
-          title={row.disabled ? t("folderPicker.excluded") : row.path}
-          onclick={() => (selected = row.path)}
-          ondblclick={choose}
-        >
-          <Icon name="folder" size={14} />
-          <span class="ellipsis">{needle ? row.path : row.name}</span>
-          {#if selected === row.path}<Icon name="check" size={13} />{/if}
-        </button>
-      {/each}
-      {#if !showRoot && rows.length === 0}
-        <p class="empty">{t("folderPicker.empty")}</p>
-      {/if}
-    </div>
-
-    {#if hasExcluded}<p class="hint">{t("folderPicker.excluded")}</p>{/if}
-
-    {#if creating}
-      <div class="create">
+    <div class="dlg-body">
+      <div class="search">
+        <span class="search-icon" aria-hidden="true"><Icon name="search" size={14} /></span>
         <input
-          bind:this={nameEl}
-          bind:value={draft}
-          type="text"
-          placeholder={t("folderPicker.newName")}
-          aria-label={t("folderPicker.newName")}
+          bind:this={searchEl}
+          bind:value={query}
+          type="search"
+          placeholder={t("folderPicker.search")}
+          aria-label={t("folderPicker.search")}
           autocomplete="off"
           spellcheck="false"
-          disabled={busy}
-          onkeydown={onNameKey}
+          onkeydown={onSearchKey}
         />
-        <button class="btn btn-primary" onclick={commitCreate} disabled={busy || !draft.trim()}>
-          {t("folderPicker.create")}
-        </button>
       </div>
-      {#if createError}<p class="error" role="alert">{createError}</p>{/if}
-    {/if}
+
+      <div
+        class="list"
+        role="listbox"
+        aria-label={t("folderPicker.list")}
+        tabindex="-1"
+        bind:this={listEl}
+        onkeydown={onListKey}
+      >
+        {#if showRoot}
+          <button
+            class="row"
+            role="option"
+            aria-selected={selected === null}
+            class:selected={selected === null}
+            onclick={() => (selected = null)}
+            ondblclick={choose}
+          >
+            <span class="row-icon" aria-hidden="true"><Icon name="folder-open" size={14} /></span>
+            <span class="ellipsis">{t("folderPicker.root")}</span>
+            {#if selected === null}<span class="row-check" aria-hidden="true"><Icon name="check" size={13} /></span>{/if}
+          </button>
+        {/if}
+        {#each rows as row (row.path)}
+          <button
+            class="row"
+            role="option"
+            aria-selected={selected === row.path}
+            aria-disabled={row.disabled}
+            class:selected={selected === row.path}
+            disabled={row.disabled}
+            style:padding-left={needle ? undefined : `${10 + row.depth * 16}px`}
+            title={row.disabled ? t("folderPicker.excluded") : row.path}
+            onclick={() => (selected = row.path)}
+            ondblclick={choose}
+          >
+            <span class="row-icon" aria-hidden="true"><Icon name="folder" size={14} /></span>
+            <span class="ellipsis">{needle ? row.path : row.name}</span>
+            {#if selected === row.path}<span class="row-check" aria-hidden="true"><Icon name="check" size={13} /></span>{/if}
+          </button>
+        {/each}
+        {#if !showRoot && rows.length === 0}
+          <p class="empty">{t("folderPicker.empty")}</p>
+        {/if}
+      </div>
+
+      {#if hasExcluded}<p class="hint">{t("folderPicker.excluded")}</p>{/if}
+
+      {#if creating}
+        <div class="create">
+          <input
+            bind:this={nameEl}
+            bind:value={draft}
+            type="text"
+            placeholder={t("folderPicker.newName")}
+            aria-label={t("folderPicker.newName")}
+            autocomplete="off"
+            spellcheck="false"
+            disabled={busy}
+            onkeydown={onNameKey}
+          />
+          <button class="btn btn-primary" onclick={commitCreate} disabled={busy || !draft.trim()}>
+            {t("folderPicker.create")}
+          </button>
+        </div>
+        {#if createError}<p class="error" role="alert">{createError}</p>{/if}
+      {/if}
+    </div>
 
     <footer class="actions">
       {#if !creating}
-        <button class="btn btn-ghost new" onclick={startCreate}>
+        <button class="btn btn-ghost btn-sm new" onclick={startCreate}>
           <Icon name="folder-plus" size={14} />
           {t("folderPicker.new")}
         </button>
@@ -271,19 +278,33 @@
     animation: picker-fade var(--t-fast) var(--ease-out);
   }
   .dialog {
-    width: 440px;
-    max-width: 100%;
+    width: min(460px, 100%);
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+    outline: none;
+    animation: picker-pop var(--t-fast) var(--ease-out);
+  }
+  .dlg-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px 13px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  h2 {
+    font-size: var(--fs-md);
+  }
+  .dlg-body {
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 20px 22px 18px;
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lg);
-    outline: none;
-    animation: picker-pop var(--t-med) var(--ease-out);
-  }
-  h2 {
-    font-size: var(--fs-xl);
+    padding: 16px 20px;
   }
   .search {
     display: flex;
@@ -292,20 +313,36 @@
     padding: 0 10px;
     border: 1px solid var(--border-input);
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: var(--bg);
     color: var(--muted);
+    transition:
+      border-color var(--t-fast) var(--ease-out),
+      box-shadow var(--t-fast) var(--ease-out),
+      background var(--t-fast) var(--ease-out);
+  }
+  .search-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
   }
   .search input {
     flex: 1;
     min-width: 0;
-    padding: 8px 0;
+    min-height: 0;
+    padding: 7px 0;
     border: none;
     outline: none;
+    box-shadow: none;
     background: transparent;
     font-size: var(--fs-sm);
   }
   .search:focus-within {
-    border-color: var(--border-input-hover);
+    background: var(--surface);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-ring);
+  }
+  .search:focus-within .search-icon {
+    color: var(--text-soft);
   }
   .list {
     display: flex;
@@ -315,43 +352,64 @@
     overflow-y: auto;
     padding: 4px;
     border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--sunken);
+    border-radius: var(--radius);
+    background: var(--raised);
   }
   .row {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 7px 10px;
-    border-radius: var(--radius-xs, 6px);
+    border-radius: var(--radius-xs);
     background: transparent;
-    color: var(--text);
+    color: var(--text-soft);
     font-size: var(--fs-sm);
     text-align: left;
+    transition:
+      background var(--t-instant) var(--ease-out),
+      color var(--t-instant) var(--ease-out);
+  }
+  .row-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+  }
+  .row-check {
+    flex: none;
+    display: grid;
+    place-items: center;
+    color: var(--accent);
   }
   .row .ellipsis {
     flex: 1;
     min-width: 0;
   }
   .row:hover:not(:disabled) {
-    background: var(--surface);
+    background: var(--surface-hover);
+    color: var(--text);
   }
   .row.selected {
-    background: var(--leaf-soft);
+    background: var(--surface-active);
+    color: var(--text);
+    font-weight: 500;
+  }
+  .row.selected .row-icon {
     color: var(--text);
   }
   .row:disabled {
-    opacity: 0.45;
+    opacity: 0.42;
   }
   .row:focus-visible {
-    outline: 2px solid var(--leaf);
-    outline-offset: -2px;
+    outline: 1.5px solid var(--focus-ring);
+    outline-offset: -1.5px;
   }
   .empty,
   .hint {
     font-size: var(--fs-xs);
     color: var(--muted);
-    padding: 6px 8px;
+    padding: 8px 10px;
   }
   .hint {
     padding: 0;
@@ -363,11 +421,6 @@
   .create input {
     flex: 1;
     min-width: 0;
-    padding: 7px 10px;
-    border: 1px solid var(--border-input);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    font-size: var(--fs-sm);
   }
   .error {
     font-size: var(--fs-xs);
@@ -378,7 +431,9 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-top: 2px;
+    padding: 12px 20px;
+    border-top: 1px solid var(--border);
+    background: var(--raised);
   }
   .spacer {
     flex: 1;
@@ -391,7 +446,7 @@
   @keyframes picker-pop {
     from {
       opacity: 0;
-      transform: translateY(8px) scale(0.98);
+      transform: translateY(6px) scale(0.985);
     }
   }
   @media (prefers-reduced-motion: reduce) {

@@ -27,6 +27,9 @@
     refreshPathProgress,
     openPathView,
     openSettings,
+    openAi,
+    openSplit,
+    showFolder,
     readerActions,
     closeSplit,
     swapSplit,
@@ -81,9 +84,6 @@
     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src herbarium: data:; img-src herbarium: data: blob:; media-src herbarium: data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'";
   const DRAFT_CSP_ALLOW =
     "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' herbarium: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://code.jquery.com; style-src 'unsafe-inline' herbarium: https://fonts.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; font-src herbarium: data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; img-src herbarium: https: data: blob:; media-src herbarium: https: data: blob:; connect-src herbarium: https://fonts.googleapis.com https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://code.jquery.com https://esm.sh; worker-src blob: herbarium:; frame-src 'none'; object-src 'none'; form-action 'none'";
-
-  /** Maximum tag chips rendered in the reader header before collapsing into `+N`. */
-  const MAX_HEADER_TAGS = 3;
 
   /** Namespaces a page's saved state lives in. */
   const STORAGE_AREAS = ["local", "personal", "shared"] as const;
@@ -174,7 +174,33 @@
   );
   const due = $derived(page ? dueInfo(page.meta.nextReview) : null);
   const dirty = $derived(isDirty());
-  const hasStorageData = $derived(storageCount(storage) > 0);
+  const storageKeyCount = $derived(storageCount(storage));
+  const hasStorageData = $derived(storageKeyCount > 0);
+
+  type InspectorTab = "overview" | "highlights" | "links" | "health";
+  let inspectorTab = $state<InspectorTab>("overview");
+
+  function toggleSplitView() {
+    if (app.splitId) {
+      closeSplit();
+      return;
+    }
+    for (let i = app.openTabs.length - 1; i >= 0; i--) {
+      const candidate = app.openTabs[i];
+      if (candidate !== id) {
+        void openSplit(candidate);
+        return;
+      }
+    }
+  }
+
+  function focusTitleInInspector() {
+    if (secondary || !page) return;
+    if (app.focusMode) app.focusMode = false;
+    app.inspectorOpen = true;
+    inspectorTab = "overview";
+    setTimeout(() => document.getElementById("d-title")?.focus(), 50);
+  }
 
   function sameTags(a: string[], b: string[]): boolean {
     return a.length === b.length && a.every((v, i) => v === b[i]);
@@ -675,6 +701,7 @@
     if (!secondary) {
       if (app.focusMode) app.focusMode = false;
       app.inspectorOpen = true;
+      inspectorTab = "highlights";
     }
     sendToFrame({ type: "herbarium:highlight-scroll", id });
     if (!secondary) {
@@ -768,6 +795,7 @@
   /** Headings the page reported through the reader bridge. */
   let toc = $state<Heading[]>([]);
   let scrollProgress = $state(0);
+  const progressPercent = $derived(Math.round(scrollProgress * 100));
   let activeHeading = $state(-1);
   let scrollSaveTimer: ReturnType<typeof setTimeout> | undefined;
   const darkAdaptActive = $derived(app.theme === "dark" && prefs.readerDarkAdapt);
@@ -1113,6 +1141,9 @@
   const pageSource = $derived(page?.meta.ext?.source ?? null);
 
   let pageLinks = $state<PageLinks | null>(null);
+  const totalLinksCount = $derived(
+    (pageLinks?.links.length ?? 0) + (pageLinks?.backlinks.length ?? 0) + (pageLinks?.broken.length ?? 0),
+  );
   let healthIssues = $state<HealthIssue[]>([]);
 
   // Health follows the page's content: recheck when it changes.
@@ -1782,167 +1813,270 @@
 
 <div class="read" class:focus={app.focusMode} class:secondary>
   <header class="bar">
-    {#if secondary}
-      <div class="split-controls">
+    <div class="bar-left">
+      {#if secondary}
+        <div class="split-controls">
+          <button
+            type="button"
+            class="btn btn-ghost btn-icon btn-sm"
+            onclick={() => void swapSplit()}
+            title={t("tabs.swapSplit")}
+            aria-label={t("tabs.swapSplit")}
+          >
+            <Icon name="arrow-up-down" size={14} />
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost btn-icon btn-sm"
+            onclick={() => void closeSplit()}
+            title={t("tabs.closeSplit")}
+            aria-label={t("tabs.closeSplit")}
+          >
+            <Icon name="x" size={14} />
+          </button>
+        </div>
+      {:else}
         <button
-          class="btn btn-ghost btn-icon"
-          onclick={() => void swapSplit()}
-          title={t("tabs.swapSplit")}
-          aria-label={t("tabs.swapSplit")}
+          type="button"
+          class="btn btn-ghost btn-icon btn-sm back-btn"
+          onclick={back}
+          title={t("read.back")}
+          aria-label={t("read.backLabel")}
         >
-          <Icon name="arrow-up-down" size={15} />
+          <Icon name="arrow-left" size={15} />
         </button>
-        <button
-          class="btn btn-ghost btn-icon"
-          onclick={() => void closeSplit()}
-          title={t("tabs.closeSplit")}
-          aria-label={t("tabs.closeSplit")}
-        >
-          <Icon name="x" size={15} />
-        </button>
-      </div>
-    {:else}
-      <button
-        class="btn btn-ghost btn-icon"
-        onclick={back}
-        title={t("read.back")}
-        aria-label={t("read.backLabel")}
-      >
-        <Icon name="arrow-left" size={16} />
-      </button>
-    {/if}
+      {/if}
+
+      {#if page}
+        <div class="breadcrumb">
+          {#if page.meta.folder}
+            <button
+              type="button"
+              class="crumb-folder"
+              onclick={() => page?.meta.folder && void showFolder(page.meta.folder)}
+              title={page.meta.folder}
+            >
+              <Icon name="folder" size={12} />
+              <span class="ellipsis">{page.meta.folder}</span>
+            </button>
+            <span class="crumb-sep" aria-hidden="true"><Icon name="chevron-right" size={11} /></span>
+          {/if}
+
+          {#if secondary}
+            <h1 class="title ellipsis" title={page.meta.title || t("common.untitled")}>
+              {#if page.meta.ext?.look?.icon}<span class="title-icon">{page.meta.ext.look.icon}</span>{/if}
+              {page.meta.title || t("common.untitled")}
+            </h1>
+          {:else}
+            <button
+              type="button"
+              class="title-btn"
+              onclick={focusTitleInInspector}
+              title={page.meta.title || t("common.untitled")}
+            >
+              {#if page.meta.ext?.look?.icon}<span class="title-icon">{page.meta.ext.look.icon}</span>{/if}
+              <h1 class="title ellipsis">{page.meta.title || t("common.untitled")}</h1>
+            </button>
+          {/if}
+
+          <span class="vitality-wrap"><VitalityLeaf meta={page.meta} size={16} /></span>
+
+          {#if page.meta.allowCdn}
+            <span class="net-pill" title={t("read.netOnHint")} aria-label={t("read.netChip")}>
+              <Icon name="wifi" size={11} />
+            </span>
+          {/if}
+
+          {#if !editing && scrollProgress > 0.01}
+            <span class="progress-pill mono-num" title={`${progressPercent}%`}>
+              {progressPercent}%
+            </span>
+          {/if}
+        </div>
+      {/if}
+    </div>
 
     {#if page}
-      <div class="identity">
-        <div class="title-row">
-          <h1 class="title ellipsis" title={page.meta.title || t("common.untitled")}>
-            {#if page.meta.ext?.look?.icon}<span class="title-icon">{page.meta.ext.look.icon}</span>{/if}
-            {page.meta.title || t("common.untitled")}
-          </h1>
-          <VitalityLeaf meta={page.meta} size={18} />
-        </div>
-        {#if page.meta.folder || page.meta.tags.length > 0 || page.meta.allowCdn}
-          <div class="meta">
-            {#if page.meta.folder}
-              <span class="loc"><Icon name="folder" size={12} />{page.meta.folder}</span>
-            {/if}
-            {#each page.meta.tags.slice(0, MAX_HEADER_TAGS) as tag (tag)}
-              <span class="chip chip-muted" data-color={tagColor(tag)}>{tag}</span>
-            {/each}
-            {#if page.meta.tags.length > MAX_HEADER_TAGS}
-              {@const extraTags = page.meta.tags.length - MAX_HEADER_TAGS}
-              <button
-                type="button"
-                class="chip chip-muted more-tags-btn"
-                onclick={() => {
-                  if (app.focusMode) app.focusMode = false;
-                  app.inspectorOpen = true;
-                }}
-                title={t("read.moreTags", { count: extraTags })}
-              >
-                +{extraTags}
-              </button>
-            {/if}
-            {#if page.meta.allowCdn}
-              <span class="loc net-on" title={t("read.netOnHint")}><Icon name="wifi" size={12} />{t("read.netChip")}</span>
-            {/if}
-          </div>
-        {/if}
-      </div>
-
       <div class="actions">
-        <button
-          class="btn btn-sm details-btn tb-btn"
-          class:active={findOpen}
-          aria-pressed={findOpen}
-          onclick={() => (findOpen ? closeFind() : openFind())}
-          disabled={editing}
-          title={`${t("read.find.button")} · ${shortcutHint("findInPage")}`}
-        >
-          <Icon name="search" size={14} />
-          <span class="btn-lbl">{t("read.find.button")}</span>
-        </button>
+        <!-- Mode cluster: Quiz, Source Edit, AI Remix, Split View -->
+        <div class="tb-cluster">
+          {#if totalRecallCount > 0}
+            <button
+              type="button"
+              class="btn btn-sm tb-btn quiz-btn"
+              class:active={quizMode}
+              aria-pressed={quizMode}
+              onclick={toggleQuizMode}
+              title={t("read.quizHint", { count: totalRecallCount })}
+            >
+              <Icon name="circle-check" size={14} />
+              <span class="btn-lbl">{t("read.quiz")}</span>
+              <span class="tb-count mono-num">{totalRecallCount}</span>
+            </button>
+          {/if}
+
+          <button
+            type="button"
+            class="btn btn-sm btn-icon tb-btn"
+            class:active={editing}
+            aria-pressed={editing}
+            aria-label={t("read.edit")}
+            onclick={() => (editing ? stopEditing() : startEditing())}
+            disabled={editing && sourceDirty}
+            title={editing && sourceDirty ? t("edit.saveFirst") : t("read.editHint")}
+          >
+            <Icon name="file-text" size={14} />
+            {#if sourceDirty}<span class="dirty-dot" aria-hidden="true"></span>{/if}
+          </button>
+
+          {#if !secondary}
+            <button
+              type="button"
+              class="btn btn-sm btn-icon tb-btn ai-btn"
+              onclick={() => openAi("home")}
+              disabled={pageGone}
+              aria-label={t("ai.panel")}
+              title={t("ai.panelHint")}
+            >
+              <Icon name="sparkle" size={14} />
+            </button>
+          {/if}
+
+          {#if !secondary && !app.reviewSession && (app.splitId || app.openTabs.length > 1)}
+            <button
+              type="button"
+              class="btn btn-sm btn-icon tb-btn"
+              class:active={!!app.splitId}
+              aria-pressed={!!app.splitId}
+              aria-label={app.splitId ? t("tabs.closeSplit") : t("tabs.split")}
+              onclick={toggleSplitView}
+              title={app.splitId ? t("tabs.closeSplit") : t("tabs.split")}
+            >
+              <Icon name="columns" size={14} />
+            </button>
+          {/if}
+        </div>
+
+        <span class="tb-sep" aria-hidden="true"></span>
+
+        <!-- View / Display dropdown -->
         <DropdownMenu items={viewItems} align="right" class="view-dropdown" ariaLabel={t("read.view.label")}>
           {#snippet trigger({ open, toggle })}
+            {@const viewCustomized =
+              prefs.readerZoom !== 1 ||
+              prefs.readerDarkAdapt ||
+              prefs.readerWidth !== "full" ||
+              (!secondary && prefs.readerTocOpen && toc.length > 0)}
             <button
-              class="btn btn-sm details-btn tb-btn"
-              class:active={open || app.focusMode || prefs.readerZoom !== 1 || prefs.readerDarkAdapt || prefs.readerWidth !== "full" || (!secondary && prefs.readerTocOpen && toc.length > 0)}
+              type="button"
+              class="btn btn-sm tb-btn view-btn"
+              class:active={open || viewCustomized}
               aria-expanded={open}
               aria-haspopup="menu"
+              aria-label={t("read.view.label")}
               onclick={toggle}
               title={t("read.view.hint")}
             >
               <Icon name="layout-grid" size={14} />
-              <span class="btn-lbl">{t("read.view.label")}</span>
+              {#if prefs.readerZoom !== 1}
+                <span class="zoom-tag mono-num">{Math.round(prefs.readerZoom * 100)}%</span>
+              {/if}
             </button>
           {/snippet}
         </DropdownMenu>
 
         <span class="tb-sep" aria-hidden="true"></span>
 
-        <button
-          class="btn btn-sm details-btn tb-btn"
-          class:active={editing}
-          aria-pressed={editing}
-          onclick={() => (editing ? stopEditing() : startEditing())}
-          disabled={editing && sourceDirty}
-          title={editing && sourceDirty ? t("edit.saveFirst") : t("read.editHint")}
-        >
-          <Icon name="file-text" size={14} />
-          <span class="btn-lbl">{t("read.edit")}</span>
-          {#if sourceDirty}<span class="dirty-dot" aria-hidden="true"></span>{/if}
-        </button>
-        {#if !secondary}
+        <!-- Actions cluster: Find, Share, History, Proposal, More, Inspector -->
+        <div class="tb-cluster">
           <button
-            class="btn btn-sm details-btn tb-btn"
-            class:active={app.inspectorOpen && !app.focusMode}
-            aria-pressed={app.inspectorOpen && !app.focusMode}
-            onclick={toggleInspector}
-            title={`${t("read.details")} · ${shortcutHint("inspector")}`}
+            type="button"
+            class="btn btn-sm btn-icon tb-btn"
+            class:active={findOpen}
+            aria-pressed={findOpen}
+            aria-label={t("read.find.button")}
+            onclick={() => (findOpen ? closeFind() : openFind())}
+            disabled={editing}
+            title={`${t("read.find.button")} · ${shortcutHint("findInPage")}`}
           >
-            <Icon name="info" size={14} />
-            <span class="btn-lbl">{t("read.details")}</span>
-            {#if dirty}<span class="dirty-dot" aria-hidden="true"></span>{/if}
+            <Icon name="search" size={14} />
           </button>
-        {/if}
-        {#if totalRecallCount > 0}
-          <button
-            class="btn btn-sm details-btn tb-btn quiz-btn"
-            class:active={quizMode}
-            aria-pressed={quizMode}
-            onclick={toggleQuizMode}
-            title={t("read.quizHint", { count: totalRecallCount })}
-          >
-            <Icon name="circle-check" size={14} />
-            <span class="btn-lbl">{t("read.quiz")}</span>
-          </button>
-        {/if}
 
-        <span class="tb-sep" aria-hidden="true"></span>
+          <ShareMenu id={page.meta.id} title={page.meta.title} html={source} meta={page.meta} disabled={pageGone} />
 
-        <ShareMenu id={page.meta.id} title={page.meta.title} html={source} disabled={pageGone} />
-        <DropdownMenu items={moreItems} align="right" ariaLabel={t("read.more")}>
-          {#snippet trigger({ open, toggle })}
+          {#if !secondary}
             <button
-              class="btn btn-sm details-btn more"
-              class:active={open || (!secondary && app.historyOpen)}
-              aria-expanded={open}
-              aria-haspopup="menu"
-              aria-label={t("read.more")}
-              onclick={toggle}
-              title={t("read.more")}
+              type="button"
+              class="btn btn-sm btn-icon tb-btn"
+              class:active={app.historyOpen}
+              aria-pressed={app.historyOpen}
+              aria-label={t("history.title")}
+              onclick={() => (app.historyOpen = !app.historyOpen)}
+              disabled={pageGone}
+              title={t("history.title")}
             >
-              <Icon name="dots-three" size={16} />
+              <Icon name="refresh-cw" size={14} />
             </button>
-          {/snippet}
-        </DropdownMenu>
+          {/if}
+
+          {#if !secondary && pendingProposal}
+            <button
+              type="button"
+              class="btn btn-sm proposal-pill"
+              onclick={() => (app.proposalOpen = true)}
+              title={pendingProposal.source === "remix" ? t("proposal.bannerTitleRemix") : t("proposal.bannerTitle")}
+            >
+              <span class="proposal-dot" aria-hidden="true"></span>
+              <span class="btn-lbl">{t("proposal.review")}</span>
+            </button>
+          {/if}
+
+          <DropdownMenu items={moreItems} align="right" ariaLabel={t("read.more")}>
+            {#snippet trigger({ open, toggle })}
+              <button
+                type="button"
+                class="btn btn-sm btn-icon tb-btn"
+                class:active={open}
+                aria-expanded={open}
+                aria-haspopup="menu"
+                aria-label={t("read.more")}
+                onclick={toggle}
+                title={t("read.more")}
+              >
+                <Icon name="dots-three" size={15} />
+              </button>
+            {/snippet}
+          </DropdownMenu>
+
+          {#if !secondary}
+            <button
+              type="button"
+              class="btn btn-sm btn-icon tb-btn inspector-toggle"
+              class:active={app.inspectorOpen && !app.focusMode}
+              aria-pressed={app.inspectorOpen && !app.focusMode}
+              aria-label={t("read.details")}
+              onclick={toggleInspector}
+              title={`${t("read.details")} · ${shortcutHint("inspector")}`}
+            >
+              <Icon name="info" size={14} />
+              {#if dirty}<span class="dirty-dot" aria-hidden="true"></span>{/if}
+            </button>
+          {/if}
+        </div>
       </div>
     {/if}
+
+    <div
+      class="bar-progress"
+      class:visible={!!page && !editing && scrollProgress > 0.01}
+      style:transform={`scaleX(${scrollProgress})`}
+      aria-hidden="true"
+    ></div>
   </header>
 
   {#if error}
     <div class="err-wrap">
-      <div class="err card">
+      <div class="err">
         <strong>{t("read.openFailed")}</strong>
         <p class="muted">{error}</p>
         <div class="err-actions">
@@ -1955,63 +2089,17 @@
     {#if pageGone}
       <div class="banner danger" role="status">
         <Icon name="info" size={14} />
-        <span>{t("read.deletedOnDisk")}</span>
+        <span class="banner-inline">{t("read.deletedOnDisk")}</span>
         <button class="btn btn-xs" onclick={() => (secondary ? void closeSplit() : back())}>{t("common.back")}</button>
       </div>
     {/if}
 
-    {#if !secondary && currentPath && !app.reviewSession}
-      <div class="path-bar">
-        {#if barGrowth}
-          <span class="bar-tree" bind:this={barTree}>
-            <PathTree detail="mini" size={28} seed={currentPath.path.id} read={barGrowth.read} total={barGrowth.total} animate />
-          </span>
-        {/if}
-        <button
-          class="bar-name ellipsis"
-          title={t("paths.bar.open", { name: currentPath.path.name })}
-          onclick={() => currentPath && void openPathView(currentPath.path.id)}
-        >{currentPath.path.name}</button>
-        <span class="muted">{t("paths.position", { n: currentPath.index + 1, total: currentPath.path.pages.length })}</span>
-        {#if barGrowth}
-          <span class="muted bar-mono">{t("paths.bar.read", { read: barGrowth.read, total: barGrowth.total })}</span>
-          <span class="chip" data-color={barStage === "mature" ? "rose" : "sage"}>{t(`tree.stage.${barStage}`)}</span>
-        {/if}
-        <span class="grow"></span>
-        <button
-          class="btn btn-xs"
-          disabled={!currentPath.prev}
-          onclick={() => currentPath?.prev && void openInPath(currentPath.path.id, currentPath.prev)}
-        >
-          <Icon name="arrow-left" size={12} />{t("paths.previous")}
-        </button>
-        <button
-          class="btn btn-xs btn-primary"
-          disabled={!currentPath.next}
-          onclick={() => currentPath?.next && void openInPath(currentPath.path.id, currentPath.next)}
-        >
-          {t("paths.next")}<Icon name="chevron-right" size={12} />
-        </button>
-      </div>
-      {#if grownBanner === currentPath.path.id}
-        <div class="grown-banner" role="status">
-          <div class="grown-text">
-            <strong class="display">{t("paths.bar.grownTitle")}</strong>
-            <span>{t("paths.bar.grownText", { name: currentPath.path.name })}</span>
-          </div>
-          <button class="btn btn-xs btn-primary" onclick={() => currentPath && void openPathView(currentPath.path.id)}>
-            {t("paths.bar.seeTree")}
-          </button>
-          <button class="btn btn-xs" aria-label={t("paths.bar.dismiss")} onclick={() => (grownBanner = null)}>
-            <Icon name="x" size={12} />
-          </button>
-        </div>
-      {/if}
-    {/if}
-
     {#if !secondary && app.reviewSession && highlights.length > 0}
       <details class="hl-strip">
-        <summary>{t("hl.yours", { count: highlights.length })}</summary>
+        <summary>
+          <Icon name="highlighter" size={13} />
+          <span>{t("hl.yours", { count: highlights.length })}</span>
+        </summary>
         <ul>
           {#each highlights as h (h.id)}
             <li>
@@ -2021,7 +2109,7 @@
                   <span>{t("read.hl.clozeHidden")}</span>
                 </button>
               {:else}
-                <button class="hl-quote" data-hl={h.color} onclick={() => focusHighlight(h.id)}>“{h.quote}”</button>
+                <button class="hl-quote-inline" data-hl={h.color} onclick={() => focusHighlight(h.id)}>“{h.quote}”</button>
               {/if}
               {#if h.note}<span class="hl-note-text">{h.note}</span>{/if}
             </li>
@@ -2032,7 +2120,9 @@
 
     {#if !secondary && pendingProposal && !app.proposalOpen}
       <div class="banner proposal" role="status">
-        <Icon name="file-text" size={14} />
+        <span class="banner-icon">
+          <Icon name={pendingProposal.source === "remix" ? "sparkle" : "file-text"} size={14} />
+        </span>
         <div class="banner-text">
           <strong>{pendingProposal.source === "remix" ? t("proposal.bannerTitleRemix") : t("proposal.bannerTitle")}</strong>
           <span>{t("proposal.bannerMessage", { when: timeAgo(pendingProposal.at) })}</span>
@@ -2062,103 +2152,14 @@
       </div>
     {/if}
 
-    {#if !secondary && app.reviewSession}
-      <div class="review-bar session-bar" data-flash={pressed && pressed !== "skip" ? pressed : undefined}>
-        <span class="rb-label eyebrow" title={t("read.session.active")}>
-          <Icon name="calendar-clock" size={12} />{t("read.session.active")}
-        </span>
-        <div
-          class="hud-progress"
-          role="progressbar"
-          aria-label={t("read.session.progressLabel", { n: Math.min(handled + 1, sessionTotal), total: sessionTotal })}
-          aria-valuemin={0}
-          aria-valuemax={sessionTotal}
-          aria-valuenow={handled}
-        >
-          <span class="hud-count">
-            {t("read.session.progress", { n: Math.min(handled + 1, sessionTotal), total: sessionTotal })}
-          </span>
-          <span class="hud-track" aria-hidden="true">
-            <span class="hud-fill" style:transform={`scaleX(${fill})`}></span>
-          </span>
-        </div>
-        <span class="hud-time" title={t("read.session.elapsed")}>{clock}</span>
-        <div class="grades" role="group" aria-label={t("read.session.active")}>
-          {#each GRADES as g (g.id)}
-            <button
-              class="grade"
-              class:pressed={pressed === g.id}
-              data-grade={g.id}
-              onclick={() => grade(g.id)}
-              disabled={saving || pageGone}
-              title={t(`read.session.${g.id}Hint`)}
-            >
-              <span class="g-top"><kbd class="kbd">{g.key}</kbd>{t(`review.${g.id}`)}</span>
-              <span class="g-int">{preview ? fmtDurationShort(preview[g.id]) : "–"}</span>
-            </button>
-          {/each}
-        </div>
-        <span class="rb-sep" aria-hidden="true"></span>
-        <button
-          class="btn btn-xs btn-ghost"
-          class:pressed={pressed === "skip"}
-          onclick={skip}
-          disabled={saving || pageGone}
-          title={t("read.session.skipHint")}
-        >
-          <kbd class="kbd">S</kbd><span class="lbl">{t("read.session.skip")}</span>
-        </button>
-        <button class="btn btn-xs btn-ghost" onclick={exitSession} title={t("read.session.exitHint")}>
-          <kbd class="kbd">Esc</kbd><span class="lbl">{t("read.session.exit")}</span>
-        </button>
-      </div>
-    {:else if !secondary && !app.focusMode}
-      <div class="review-bar" class:pulse>
-        {#if page.meta.nextReview}
-          <button
-            class="btn btn-xs done"
-            class:pressed={pressed === "good"}
-            onclick={() => grade("good")}
-            disabled={saving}
-            title={t("review.doneHint")}
-          >
-            <Icon name="check" size={12} />{t("review.done")}
-          </button>
-          <span class="rb-label eyebrow" title={t("read.nextReview")}><Icon name="calendar-clock" size={12} />{t("read.nextReview")}</span>
-          {#key page.meta.nextReview}
-            <span class="rb-date" class:overdue={due?.overdue}>
-              {fmtDateTime(page.meta.nextReview)}
-              {#if due?.overdue}· {due.label}{/if}
-            </span>
-          {/key}
-          <span class="rb-sep" aria-hidden="true"></span>
-          <span class="rb-label rb-secondary eyebrow">{t("read.reschedule")}</span>
-          <div class="rb-btns">
-            <PresetButtons onpick={schedule} disabled={saving || pageGone} current={page.meta.intervalMinutes} />
-          </div>
-          <button class="btn btn-xs btn-ghost" onclick={clearReview} disabled={saving || pageGone}>
-            {t("common.clear")}
-          </button>
-        {:else}
-          <span class="rb-label eyebrow" title={t("read.reviewIn")}><Icon name="calendar-clock" size={12} />{t("read.reviewIn")}</span>
-          <div class="rb-btns">
-            <PresetButtons onpick={schedule} disabled={saving || pageGone} />
-          </div>
-        {/if}
-        {#if page.meta.lastReview}
-          <span class="rb-last">{t("read.lastReviewed", { when: timeAgo(page.meta.lastReview) })}</span>
-        {/if}
-        {#if saving}
-          <span class="spinner" role="status" aria-label={t("read.saving")}></span>
-        {/if}
-      </div>
-    {/if}
-
     <div class="content" class:leaving={!secondary && leaving} class:enter={!secondary && app.reviewSession && handled > 0}>
       {#if !secondary && !editing && !app.focusMode && prefs.readerTocOpen && toc.length > 0}
         <aside class="toc-panel" aria-label={t("read.toc.title")}>
           <div class="toc-head">
-            <span class="eyebrow">{t("read.toc.title")}</span>
+            <div class="toc-head-left">
+              <span class="eyebrow">{t("read.toc.title")}</span>
+              <span class="toc-count mono-num">{toc.length}</span>
+            </div>
             <button
               type="button"
               class="btn btn-ghost btn-icon toc-close"
@@ -2185,6 +2186,7 @@
           </nav>
         </aside>
       {/if}
+
       <div class="frame-wrap">
         {#if claudeDependent}
           <div class="notice">
@@ -2192,12 +2194,15 @@
             <span>{t("read.claudeNotice")}</span>
           </div>
         {/if}
+
         {#if editing}
           <div class="split" class:below={prefs.editorPreview === "below"} class:solo={prefs.editorPreview === "off"}>
             <div class="editor">
               <div class="editor-bar">
                 <span class="eyebrow">{t("edit.source")}</span>
-                {#if sourceDirty}<span class="unsaved">· {t("edit.unsaved")}</span>{/if}
+                {#if sourceDirty}
+                  <span class="unsaved-pill">{t("edit.unsaved")}</span>
+                {/if}
                 <span class="grow"></span>
                 {#if externalEditor}
                   <button
@@ -2243,7 +2248,7 @@
               {/await}
             </div>
             {#if prefs.editorPreview !== "off"}
-              <div class="frame-holder">
+              <div class="frame-holder edit-preview">
                 <iframe
                   class="ready"
                   title={t("edit.preview")}
@@ -2254,386 +2259,683 @@
             {/if}
           </div>
         {:else}
-        <div class="frame-holder">
-          <div
-            class="read-progress"
-            class:visible={scrollProgress > 0.01}
-            style:transform={`scaleX(${scrollProgress})`}
-            aria-hidden="true"
-          ></div>
-          {#if !secondary && app.focusMode}
-            <button
-              type="button"
-              class="focus-exit"
-              onclick={() => (app.focusMode = false)}
-              title={`${t("read.exitFocus")} (Esc)`}
-            >
-              <Icon name="corners-out" size={13} />
-              <span>{t("read.exitFocus")}</span>
-              <kbd class="kbd">Esc</kbd>
-            </button>
-          {/if}
-          <FindBar
-            bind:this={findBarRef}
-            open={findOpen}
-            bind:query={findQuery}
-            total={findTotal}
-            current={findCurrent}
-            matchCase={findMatchCase}
-            wholeWord={findWholeWord}
-            onquery={onFindQuery}
-            onstep={stepFind}
-            ontogglecase={toggleFindCase}
-            ontoggleword={toggleFindWord}
-            onclose={closeFind}
-          />
-          {#if !frameReady}
-            <div class="frame-skel">
-              <span class="spinner"></span>
-              <span>{t("read.loadingPage")}</span>
+          <div class="frame-holder" data-width={prefs.readerWidth}>
+            {#if !secondary && app.focusMode}
+              <div
+                class="read-progress"
+                class:visible={scrollProgress > 0.01}
+                style:transform={`scaleX(${scrollProgress})`}
+                aria-hidden="true"
+              ></div>
+              {#if !findOpen}
+                <div class="focus-hud">
+                  {#if scrollProgress > 0.01}
+                    <span class="focus-pct mono-num">{progressPercent}%</span>
+                    <span class="focus-sep" aria-hidden="true"></span>
+                  {/if}
+                  <button
+                    type="button"
+                    class="focus-action"
+                    onclick={() => openFind()}
+                    title={`${t("read.find.button")} · ${shortcutHint("findInPage")}`}
+                    aria-label={t("read.find.button")}
+                  >
+                    <Icon name="search" size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    class="focus-exit"
+                    onclick={() => (app.focusMode = false)}
+                    title={`${t("read.exitFocus")} (Esc)`}
+                  >
+                    <Icon name="corners-out" size={13} />
+                    <span>{t("read.exitFocus")}</span>
+                    <kbd class="kbd">Esc</kbd>
+                  </button>
+                </div>
+              {/if}
+            {/if}
+
+            <FindBar
+              bind:this={findBarRef}
+              open={findOpen}
+              bind:query={findQuery}
+              total={findTotal}
+              current={findCurrent}
+              matchCase={findMatchCase}
+              wholeWord={findWholeWord}
+              onquery={onFindQuery}
+              onstep={stepFind}
+              ontogglecase={toggleFindCase}
+              ontoggleword={toggleFindWord}
+              onclose={closeFind}
+            />
+
+            <div class="frame-stage" data-width={prefs.readerWidth}>
+              {#if !frameReady}
+                <div class="frame-skel">
+                  <span class="spinner"></span>
+                  <span>{t("read.loadingPage")}</span>
+                </div>
+              {/if}
+              <iframe
+                class:ready={frameReady}
+                class:dark-canvas={darkAdaptActive}
+                title={t("read.preview")}
+                src={`herbarium://page/${encodeURIComponent(page.meta.id)}?v=${previewNonce}${quizMode && recallCount > 0 ? "&recall=1" : ""}`}
+                sandbox="allow-scripts allow-popups"
+                onload={markReady}
+                bind:this={servedFrame}
+              ></iframe>
             </div>
-          {/if}
-          <iframe
-            class:ready={frameReady}
-            class:dark-canvas={darkAdaptActive}
-            title={t("read.preview")}
-            src={`herbarium://page/${encodeURIComponent(page.meta.id)}?v=${previewNonce}${quizMode && recallCount > 0 ? "&recall=1" : ""}`}
-            sandbox="allow-scripts allow-popups"
-            onload={markReady}
-            bind:this={servedFrame}
-          ></iframe>
-        </div>
+          </div>
         {/if}
       </div>
 
       {#if !secondary && app.inspectorOpen && !app.focusMode}
         <aside class="inspector" aria-label={t("insp.label")}>
-          <section class="insp-section">
-            <h2 class="eyebrow">{t("read.details")}</h2>
-            <div class="field">
-              <label for="d-title">{t("insp.title")}</label>
-              <div class="inspector-title-row">
-                <button
-                  type="button"
-                  class="icon-btn"
-                  aria-expanded={iconPicker}
-                  onclick={() => (iconPicker = !iconPicker)}
-                  title={t("look.pageIcon")}
-                  aria-label={t("look.pageIcon")}
-                  disabled={pageGone}
-                >
-                  {#if page.meta.ext?.look?.icon}{page.meta.ext.look.icon}{:else}<Icon name="leaf" size={13} />{/if}
-                </button>
-                <input id="d-title" type="text" bind:value={dTitle} />
-              </div>
-              {#if iconPicker}
-                <div class="icon-grid" role="group" aria-label={t("look.pageIcon")}>
-                  {#each ICON_CHOICES as choice (choice)}
-                    <button type="button" onclick={() => void setIcon(choice)}>{choice}</button>
-                  {/each}
-                  <button type="button" class="clear-icon" onclick={() => void setIcon(null)} title={t("look.noIcon")}>
-                    <Icon name="x" size={12} />
-                  </button>
-                </div>
-              {/if}
-            </div>
-            <div class="field">
-              <label for="d-folder">{t("insp.folder")}</label>
-              <div class="folder-input-wrap">
-                <input
-                  id="d-folder"
-                  type="text"
-                  bind:value={dFolder}
-                  placeholder={t("common.none")}
-                  list="folder-options"
-                />
-                {#if app.folders.length > 0}
-                  <datalist id="folder-options">
-                    {#each app.folders as folder (folder)}
-                      <option value={folder}></option>
-                    {/each}
-                  </datalist>
-                {/if}
-              </div>
-            </div>
-            <div class="field">
-              <label for="d-tags">{t("insp.tags")}</label>
-              <div class="tag-editor">
-                {#each dTags as tag (tag)}
-                  <span class="tag-chip">
-                    {tag}
-                    <button
-                      type="button"
-                      class="tag-remove"
-                      onclick={() => removeTag(tag)}
-                      title={t("insp.removeTag", { tag })}
-                      aria-label={t("insp.removeTag", { tag })}
-                    >
-                      <Icon name="x" size={10} />
-                    </button>
-                  </span>
-                {/each}
-                <input
-                  id="d-tags"
-                  class="tag-input"
-                  type="text"
-                  bind:value={tagInput}
-                  onkeydown={onTagKey}
-                  onblur={commitTagInput}
-                  placeholder={t("insp.addTag")}
-                  list="tag-options"
-                />
-                {#if app.tags.length > 0}
-                  <datalist id="tag-options">
-                    {#each app.tags as tc (tc.tag)}
-                      <option value={tc.tag}></option>
-                    {/each}
-                  </datalist>
-                {/if}
-              </div>
-            </div>
-            <div class="field">
-              <label for="d-note">{t("insp.note")}</label>
-              <textarea
-                id="d-note"
-                rows={3}
-                bind:value={dNote}
-                placeholder={t("insp.notePlaceholder")}
-              ></textarea>
-            </div>
-            <div class="insp-actions">
-              <button class="btn btn-sm" onclick={discard} disabled={!dirty || saving}>
-                {t("insp.discard")}
-              </button>
-              <button class="btn btn-sm btn-primary" onclick={save} disabled={!dirty || saving || pageGone}>
-                {saving ? t("insp.saving") : t("insp.save")}
-              </button>
-            </div>
-          </section>
-
-          <section class="insp-section">
-            <h2 class="eyebrow">{t("read.actions")}</h2>
-            <div class="actions-row">
-              <button class="btn btn-sm" onclick={move} disabled={saving || pageGone} title={t("read.moveHint")}>
-                <Icon name="folder-open" size={13} />{t("read.move")}
-              </button>
-              <button class="btn btn-sm" onclick={duplicate} disabled={saving} title={t("read.duplicateHint")}>
-                <Icon name="files" size={13} />{t("read.duplicate")}
-              </button>
-              <button class="btn btn-sm" onclick={() => page && void exportPageFile(page.meta)} disabled={pageGone} title={t("export.pageHint")}>
-                <Icon name="upload" size={13} />{t("export.page")}
-              </button>
-              <button class="btn btn-sm" onclick={reveal} disabled={pageGone} title={t("read.revealHint")}>
-                <Icon name="external-link" size={13} />{t("read.reveal")}
-              </button>
-            </div>
-          </section>
-
-          <section class="insp-section">
-            <h2 class="eyebrow">{t("paths.title")}</h2>
-            {#if app.paths.length > 0}
-              <ul class="links-list">
-                {#each app.paths as path (path.id)}
-                  <li>
-                    <label class="path-check">
-                      <input
-                        type="checkbox"
-                        checked={path.pages.includes(page.meta.id)}
-                        disabled={pageGone}
-                        onchange={(e) => void setPageInPath(path.id, page!.meta.id, e.currentTarget.checked)}
-                      />
-                      <span class="ellipsis">{path.name}</span>
-                    </label>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
+          <div class="insp-tabs-bar" role="tablist" aria-label={t("insp.label")}>
             <button
               type="button"
-              class="btn btn-ghost btn-sm plant-new"
-              disabled={pageGone}
-              onclick={() => page && openPlantPath({ pages: [page.meta.id] })}
+              role="tab"
+              class="insp-tab"
+              class:active={inspectorTab === "overview"}
+              aria-selected={inspectorTab === "overview"}
+              onclick={() => (inspectorTab = "overview")}
             >
-              <Icon name="plus" size={12} />
-              {t("paths.plantNew")}
+              <span>{t("read.details")}</span>
+              {#if dirty}<span class="tab-dot warn" aria-hidden="true"></span>{/if}
             </button>
-          </section>
+            <button
+              type="button"
+              role="tab"
+              class="insp-tab"
+              class:active={inspectorTab === "highlights"}
+              aria-selected={inspectorTab === "highlights"}
+              onclick={() => (inspectorTab = "highlights")}
+            >
+              <span>{t("hl.title")}</span>
+              {#if highlights.length > 0}<span class="tab-cnt mono-num">{highlights.length}</span>{/if}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="insp-tab"
+              class:active={inspectorTab === "links"}
+              aria-selected={inspectorTab === "links"}
+              onclick={() => (inspectorTab = "links")}
+            >
+              <span>{t("links.title")}</span>
+              {#if totalLinksCount > 0}<span class="tab-cnt mono-num">{totalLinksCount}</span>{/if}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="insp-tab"
+              class:active={inspectorTab === "health"}
+              aria-selected={inspectorTab === "health"}
+              onclick={() => (inspectorTab = "health")}
+            >
+              <span>{t("health.title")}</span>
+              {#if healthIssues.length > 0}
+                <span class="tab-dot" class:danger={healthIssues.some((i) => i.level === "error")} class:warn={!healthIssues.some((i) => i.level === "error")} aria-hidden="true"></span>
+              {/if}
+            </button>
+          </div>
 
-          {#if healthIssues.length > 0}
-            <section class="insp-section">
-              <h2 class="eyebrow">{t("health.title")}</h2>
-              <ul class="health">
-                {#each healthIssues as issue (issue.kind)}
-                  <li data-level={issue.level}>
-                    <Icon name={issue.level === "info" ? "info" : "wifi-off"} size={13} />
-                    <span>{issueText(issue)}</span>
-                    {#if issue.fix === "enable-network"}
-                      <button class="btn btn-xs" onclick={toggleNetwork} disabled={pageGone}>{t("health.enableNetwork")}</button>
-                    {:else if issue.fix === "inline-assets"}
-                      <button class="btn btn-xs" onclick={inlineAssets} disabled={pageGone}>{t("health.inline")}</button>
-                    {:else if issue.fix === "vendor-deps"}
-                      <button class="btn btn-xs" onclick={vendorDependencies} disabled={pageGone || vendoringDeps}>
-                        {vendoringDeps ? t("health.savingCopies") : t("health.saveCopies")}
+          <div class="insp-body">
+            {#if inspectorTab === "overview"}
+              <section class="insp-section">
+                <div class="field">
+                  <label for="d-title">{t("insp.title")}</label>
+                  <div class="inspector-title-row">
+                    <button
+                      type="button"
+                      class="icon-btn"
+                      aria-expanded={iconPicker}
+                      onclick={() => (iconPicker = !iconPicker)}
+                      title={t("look.pageIcon")}
+                      aria-label={t("look.pageIcon")}
+                      disabled={pageGone}
+                    >
+                      {#if page.meta.ext?.look?.icon}{page.meta.ext.look.icon}{:else}<Icon name="file-text" size={14} />{/if}
+                    </button>
+                    <input id="d-title" type="text" bind:value={dTitle} />
+                  </div>
+                  {#if iconPicker}
+                    <div class="icon-grid" role="group" aria-label={t("look.pageIcon")}>
+                      {#each ICON_CHOICES as choice (choice)}
+                        <button type="button" onclick={() => void setIcon(choice)}>{choice}</button>
+                      {/each}
+                      <button type="button" class="clear-icon" onclick={() => void setIcon(null)} title={t("look.noIcon")}>
+                        <Icon name="x" size={12} />
                       </button>
-                    {:else if issue.fix === "configure-render"}
-                      <button class="btn btn-xs" onclick={() => void openSettings("vault")} disabled={pageGone}>
-                        {t("health.configureRender")}
-                      </button>
-                    {/if}
-                  </li>
-                {/each}
-              </ul>
-            </section>
-          {/if}
+                    </div>
+                  {/if}
+                </div>
 
-          <section class="insp-section">
-            <h2 class="eyebrow">{t("hl.title")}</h2>
-            {#if highlights.length === 0}
-              <p class="hint">{t("hl.none")}</p>
-            {:else}
-              <ul class="hl-list">
-                {#each highlights as h (h.id)}
-                  <li class:focused={focusedHighlight === h.id}>
-                    <div class="hl-head">
-                      <span class="hl-colors">
-                        {#each HIGHLIGHT_COLORS as c (c)}
-                          <button
-                            class="hl-dot"
-                            data-hl={c}
-                            class:on={h.color === c}
-                            aria-label={t(`hl.color.${c}`)}
-                            title={t(`hl.color.${c}`)}
-                            onclick={() => void recolorHighlight(h.id, c)}
-                          ></button>
+                <div class="field">
+                  <label for="d-folder">{t("insp.folder")}</label>
+                  <div class="folder-input-wrap">
+                    <input
+                      id="d-folder"
+                      type="text"
+                      bind:value={dFolder}
+                      placeholder={t("common.none")}
+                      list="folder-options"
+                    />
+                    {#if app.folders.length > 0}
+                      <datalist id="folder-options">
+                        {#each app.folders as folder (folder)}
+                          <option value={folder}></option>
                         {/each}
-                      </span>
-                      <span class="hl-head-actions">
+                      </datalist>
+                    {/if}
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="d-tags">{t("insp.tags")}</label>
+                  <div class="tag-editor">
+                    {#each dTags as tag (tag)}
+                      <span class="chip tag-chip" data-color={tagColor(tag)}>
+                        {tag}
                         <button
                           type="button"
-                          class="btn btn-ghost btn-icon hl-cloze-toggle"
-                          class:active={!!h.recall}
-                          aria-pressed={!!h.recall}
-                          title={h.recall ? t("read.hl.clozeOn") : t("read.hl.clozeOff")}
-                          aria-label={h.recall ? t("read.hl.clozeOn") : t("read.hl.clozeOff")}
-                          onclick={() => void toggleHighlightRecall(h)}
+                          class="tag-remove"
+                          onclick={() => removeTag(tag)}
+                          title={t("insp.removeTag", { tag })}
+                          aria-label={t("insp.removeTag", { tag })}
                         >
-                          <Icon name="eye-slash" size={12} />
-                        </button>
-                        <button class="btn btn-ghost btn-icon hl-remove" title={t("hl.remove")} aria-label={t("hl.remove")} onclick={() => void removeHighlight(h.id)}>
-                          <Icon name="x" size={12} />
+                          <Icon name="x" size={10} />
                         </button>
                       </span>
-                    </div>
-                    <button class="hl-quote" data-hl={h.color} onclick={() => focusHighlight(h.id)}>“{h.quote}”</button>
-                    {#if frameReady && !anchored.has(h.id)}
-                      <span class="hl-lost">{t("hl.lost")}</span>
+                    {/each}
+                    <input
+                      id="d-tags"
+                      class="tag-input"
+                      type="text"
+                      bind:value={tagInput}
+                      onkeydown={onTagKey}
+                      onblur={commitTagInput}
+                      placeholder={t("insp.addTag")}
+                      list="tag-options"
+                    />
+                    {#if app.tags.length > 0}
+                      <datalist id="tag-options">
+                        {#each app.tags as tc (tc.tag)}
+                          <option value={tc.tag}></option>
+                        {/each}
+                      </datalist>
                     {/if}
-                    <textarea
-                      id={`hl-note-${h.id}`}
-                      rows="2"
-                      placeholder={t("hl.notePlaceholder")}
-                      value={h.note ?? ""}
-                      onblur={(e) => void saveHighlightNote(h.id, e.currentTarget.value)}
-                    ></textarea>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-          </section>
+                  </div>
+                </div>
 
-          <section class="insp-section">
-            <div class="links-head">
-              <h2 class="eyebrow">{t("links.title")}</h2>
-              <button class="btn btn-xs btn-ghost" onclick={copyPageLink} title={t("links.copyHint")}>
-                {t("links.copy")}
-              </button>
-            </div>
-            {#if pageLinks && (pageLinks.links.length || pageLinks.backlinks.length || pageLinks.broken.length)}
-              {#if pageLinks.links.length || pageLinks.broken.length}
-                <h3 class="links-sub">{t("links.to")}</h3>
-                <ul class="links-list">
-                  {#each pageLinks.links as l (l.id)}
-                    <li><button class="link-btn" onclick={() => void openPage(l.id)}>{l.title}</button></li>
-                  {/each}
-                  {#each pageLinks.broken as id (id)}
-                    <li class="broken" title={t("links.brokenHint")}>{id}</li>
-                  {/each}
-                </ul>
-              {/if}
-              {#if pageLinks.backlinks.length}
-                <h3 class="links-sub">{t("links.from")}</h3>
-                <ul class="links-list">
-                  {#each pageLinks.backlinks as l (l.id)}
-                    <li><button class="link-btn" onclick={() => void openPage(l.id)}>{l.title}</button></li>
-                  {/each}
-                </ul>
-              {/if}
-            {:else}
-              <p class="hint">{t("links.none")}</p>
-            {/if}
-          </section>
+                <div class="field">
+                  <label for="d-note">{t("insp.note")}</label>
+                  <textarea
+                    id="d-note"
+                    rows={3}
+                    bind:value={dNote}
+                    placeholder={t("insp.notePlaceholder")}
+                  ></textarea>
+                </div>
 
-          {#if pageSource}
-            <section class="insp-section">
-              <h2 class="eyebrow">{t("insp.source")}</h2>
-              <dl class="facts">
-                {#if pageSource.tool}
-                  <div><dt>{t("insp.sourceTool")}</dt><dd>{pageSource.tool}</dd></div>
+                <div class="insp-actions">
+                  <button class="btn btn-sm" onclick={discard} disabled={!dirty || saving}>
+                    {t("insp.discard")}
+                  </button>
+                  <button class="btn btn-sm btn-primary" onclick={save} disabled={!dirty || saving || pageGone}>
+                    {saving ? t("insp.saving") : t("insp.save")}
+                  </button>
+                </div>
+              </section>
+
+              <section class="insp-section">
+                <h2 class="eyebrow">{t("read.actions")}</h2>
+                <div class="actions-grid">
+                  <button class="btn btn-sm" onclick={move} disabled={saving || pageGone} title={t("read.moveHint")}>
+                    <Icon name="folder-open" size={13} />{t("read.move")}
+                  </button>
+                  <button class="btn btn-sm" onclick={duplicate} disabled={saving} title={t("read.duplicateHint")}>
+                    <Icon name="files" size={13} />{t("read.duplicate")}
+                  </button>
+                  <button class="btn btn-sm" onclick={() => page && void exportPageFile(page.meta)} disabled={pageGone} title={t("export.pageHint")}>
+                    <Icon name="upload" size={13} />{t("export.page")}
+                  </button>
+                  <button class="btn btn-sm" onclick={reveal} disabled={pageGone} title={t("read.revealHint")}>
+                    <Icon name="external-link" size={13} />{t("read.reveal")}
+                  </button>
+                </div>
+              </section>
+
+              <section class="insp-section">
+                <h2 class="eyebrow">{t("paths.title")}</h2>
+                {#if app.paths.length > 0}
+                  <ul class="paths-checklist">
+                    {#each app.paths as path (path.id)}
+                      <li>
+                        <label class="path-check">
+                          <input
+                            type="checkbox"
+                            checked={path.pages.includes(page.meta.id)}
+                            disabled={pageGone}
+                            onchange={(e) => void setPageInPath(path.id, page!.meta.id, e.currentTarget.checked)}
+                          />
+                          <span class="ellipsis">{path.name}</span>
+                        </label>
+                      </li>
+                    {/each}
+                  </ul>
                 {/if}
-                {#if pageSource.url}
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm plant-new"
+                  disabled={pageGone}
+                  onclick={() => page && openPlantPath({ pages: [page.meta.id] })}
+                >
+                  <Icon name="plus" size={12} />
+                  {t("paths.plantNew")}
+                </button>
+              </section>
+
+              <section class="insp-section">
+                <h2 class="eyebrow">{t("insp.activity")}</h2>
+                <dl class="facts">
+                  <div><dt>{t("insp.created")}</dt><dd class="mono-num">{fmtDate(page.meta.createdAt)}</dd></div>
                   <div>
-                    <dt>{t("insp.sourceUrl")}</dt>
-                    <dd>
-                      <button class="link-btn" onclick={openSourceUrl} title={pageSource.url}>
-                        {sourceHost}<Icon name="external-link" size={11} />
-                      </button>
-                    </dd>
+                    <dt>{t("insp.updated")}</dt>
+                    <dd class="mono-num" title={fmtDateTime(page.meta.updatedAt)}>{timeAgo(page.meta.updatedAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("insp.lastReviewed")}</dt>
+                    <dd class="mono-num">{page.meta.lastReview ? fmtDateTime(page.meta.lastReview) : "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("insp.nextReview")}</dt>
+                    <dd class="mono-num">{page.meta.nextReview ? fmtDateTime(page.meta.nextReview) : "—"}</dd>
+                  </div>
+                </dl>
+              </section>
+            {:else if inspectorTab === "highlights"}
+              <section class="insp-section">
+                {#if highlights.length === 0}
+                  <div class="insp-empty">
+                    <span class="insp-empty-icon"><Icon name="highlighter" size={16} /></span>
+                    <p class="hint">{t("hl.none")}</p>
+                  </div>
+                {:else}
+                  <ul class="hl-list">
+                    {#each highlights as h (h.id)}
+                      <li class="hl-card" data-hl={h.color} class:focused={focusedHighlight === h.id}>
+                        <div class="hl-head">
+                          <span class="hl-colors">
+                            {#each HIGHLIGHT_COLORS as c (c)}
+                              <button
+                                type="button"
+                                class="hl-dot"
+                                data-hl={c}
+                                class:on={h.color === c}
+                                aria-label={t(`hl.color.${c}`)}
+                                title={t(`hl.color.${c}`)}
+                                onclick={() => void recolorHighlight(h.id, c)}
+                              ></button>
+                            {/each}
+                          </span>
+                          <span class="hl-head-actions">
+                            <button
+                              type="button"
+                              class="btn btn-ghost btn-icon hl-cloze-toggle"
+                              class:active={!!h.recall}
+                              aria-pressed={!!h.recall}
+                              title={h.recall ? t("read.hl.clozeOn") : t("read.hl.clozeOff")}
+                              aria-label={h.recall ? t("read.hl.clozeOn") : t("read.hl.clozeOff")}
+                              onclick={() => void toggleHighlightRecall(h)}
+                            >
+                              <Icon name="eye-slash" size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-ghost btn-icon hl-remove"
+                              title={t("hl.remove")}
+                              aria-label={t("hl.remove")}
+                              onclick={() => void removeHighlight(h.id)}
+                            >
+                              <Icon name="x" size={12} />
+                            </button>
+                          </span>
+                        </div>
+                        <button type="button" class="hl-quote" onclick={() => focusHighlight(h.id)}>
+                          “{h.quote}”
+                        </button>
+                        {#if frameReady && !anchored.has(h.id)}
+                          <span class="hl-lost">{t("hl.lost")}</span>
+                        {/if}
+                        <textarea
+                          id={`hl-note-${h.id}`}
+                          rows="2"
+                          placeholder={t("hl.notePlaceholder")}
+                          value={h.note ?? ""}
+                          onblur={(e) => void saveHighlightNote(h.id, e.currentTarget.value)}
+                        ></textarea>
+                      </li>
+                    {/each}
+                  </ul>
+                {/if}
+              </section>
+            {:else if inspectorTab === "links"}
+              <section class="insp-section">
+                <div class="links-head">
+                  <h2 class="eyebrow">{t("links.title")}</h2>
+                  <button type="button" class="btn btn-xs" onclick={copyPageLink} title={t("links.copyHint")}>
+                    {t("links.copy")}
+                  </button>
+                </div>
+
+                {#if pageLinks && (pageLinks.links.length || pageLinks.backlinks.length || pageLinks.broken.length)}
+                  {#if pageLinks.links.length || pageLinks.broken.length}
+                    <h3 class="links-sub">{t("links.to")}</h3>
+                    <ul class="links-list">
+                      {#each pageLinks.links as l (l.id)}
+                        <li>
+                          <button type="button" class="link-row" onclick={() => void openPage(l.id)}>
+                            <Icon name="file-text" size={13} />
+                            <span class="ellipsis">{l.title || t("common.untitled")}</span>
+                            <Icon name="chevron-right" size={12} />
+                          </button>
+                        </li>
+                      {/each}
+                      {#each pageLinks.broken as brokenId (brokenId)}
+                        <li class="broken-row" title={t("links.brokenHint")}>
+                          <Icon name="x" size={12} />
+                          <span class="ellipsis mono-num">{brokenId}</span>
+                        </li>
+                      {/each}
+                    </ul>
+                  {/if}
+
+                  {#if pageLinks.backlinks.length}
+                    <h3 class="links-sub">{t("links.from")}</h3>
+                    <ul class="links-list">
+                      {#each pageLinks.backlinks as l (l.id)}
+                        <li>
+                          <button type="button" class="link-row" onclick={() => void openPage(l.id)}>
+                            <Icon name="arrow-left" size={13} />
+                            <span class="ellipsis">{l.title || t("common.untitled")}</span>
+                            <Icon name="chevron-right" size={12} />
+                          </button>
+                        </li>
+                      {/each}
+                    </ul>
+                  {/if}
+                {:else}
+                  <div class="insp-empty">
+                    <span class="insp-empty-icon"><Icon name="git-branch" size={16} /></span>
+                    <p class="hint">{t("links.none")}</p>
                   </div>
                 {/if}
-              </dl>
-              {#if pageSource.prompt}
-                <details class="source-prompt">
-                  <summary>{t("insp.sourcePrompt")}</summary>
-                  <p>{pageSource.prompt}</p>
-                </details>
+              </section>
+            {:else}
+              <section class="insp-section">
+                <h2 class="eyebrow">{t("health.title")}</h2>
+                {#if healthIssues.length === 0}
+                  <div class="health-ok">
+                    <Icon name="circle-check" size={14} />
+                    <span>{t("health.allGood")}</span>
+                  </div>
+                {:else}
+                  <ul class="health">
+                    {#each healthIssues as issue (issue.kind)}
+                      <li data-level={issue.level}>
+                        <span class="health-ico"><Icon name={issue.level === "info" ? "info" : "wifi-off"} size={13} /></span>
+                        <div class="health-body">
+                          <span>{issueText(issue)}</span>
+                          {#if issue.fix === "enable-network"}
+                            <button class="btn btn-xs" onclick={toggleNetwork} disabled={pageGone}>{t("health.enableNetwork")}</button>
+                          {:else if issue.fix === "inline-assets"}
+                            <button class="btn btn-xs" onclick={inlineAssets} disabled={pageGone}>{t("health.inline")}</button>
+                          {:else if issue.fix === "vendor-deps"}
+                            <button class="btn btn-xs" onclick={vendorDependencies} disabled={pageGone || vendoringDeps}>
+                              {vendoringDeps ? t("health.savingCopies") : t("health.saveCopies")}
+                            </button>
+                          {:else if issue.fix === "configure-render"}
+                            <button class="btn btn-xs" onclick={() => void openSettings("vault")} disabled={pageGone}>
+                              {t("health.configureRender")}
+                            </button>
+                          {/if}
+                        </div>
+                      </li>
+                    {/each}
+                  </ul>
+                {/if}
+              </section>
+
+              {#if pageSource}
+                <section class="insp-section">
+                  <h2 class="eyebrow">{t("insp.source")}</h2>
+                  <dl class="facts">
+                    {#if pageSource.tool}
+                      <div><dt>{t("insp.sourceTool")}</dt><dd>{pageSource.tool}</dd></div>
+                    {/if}
+                    {#if pageSource.url}
+                      <div>
+                        <dt>{t("insp.sourceUrl")}</dt>
+                        <dd>
+                          <button type="button" class="link-btn" onclick={openSourceUrl} title={pageSource.url}>
+                            <span class="ellipsis">{sourceHost}</span>
+                            <Icon name="external-link" size={11} />
+                          </button>
+                        </dd>
+                      </div>
+                    {/if}
+                  </dl>
+                  {#if pageSource.prompt}
+                    <details class="source-prompt">
+                      <summary>{t("insp.sourcePrompt")}</summary>
+                      <p>{pageSource.prompt}</p>
+                    </details>
+                  {/if}
+                </section>
               {/if}
-            </section>
-          {/if}
 
-          <section class="insp-section">
-            <h2 class="eyebrow">{t("insp.activity")}</h2>
-            <dl class="facts">
-              <div><dt>{t("insp.created")}</dt><dd>{fmtDate(page.meta.createdAt)}</dd></div>
-              <div>
-                <dt>{t("insp.updated")}</dt>
-                <dd title={fmtDateTime(page.meta.updatedAt)}>{timeAgo(page.meta.updatedAt)}</dd>
-              </div>
-              <div>
-                <dt>{t("insp.lastReviewed")}</dt>
-                <dd>{page.meta.lastReview ? fmtDateTime(page.meta.lastReview) : "—"}</dd>
-              </div>
-              <div>
-                <dt>{t("insp.nextReview")}</dt>
-                <dd>{page.meta.nextReview ? fmtDateTime(page.meta.nextReview) : "—"}</dd>
-              </div>
-            </dl>
-          </section>
+              {#if hasStorageData}
+                <section class="insp-section">
+                  <div class="links-head">
+                    <h2 class="eyebrow">{t("read.resetStorage")}</h2>
+                    <span class="badge mono-num">{storageKeyCount}</span>
+                  </div>
+                  <p class="hint">{t("read.resetStorageHint")}</p>
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    onclick={resetStorage}
+                    disabled={pageGone}
+                  >
+                    <Icon name="trash-2" size={13} />
+                    {t("read.resetStorage")}
+                  </button>
+                </section>
+              {/if}
 
-          <section class="insp-section">
-            <h2 class="eyebrow">{t("insp.danger")}</h2>
-            <button
-              class="btn btn-sm btn-danger delete-btn"
-              onclick={remove}
-              disabled={deleting}
-            >
-              <Icon name="trash-2" size={13} />
-              {deleting ? t("insp.deleting") : t("insp.deletePage")}
-            </button>
-            <p class="hint">{t("insp.deleteHint")}</p>
-          </section>
+              <section class="insp-section danger-section">
+                <h2 class="eyebrow">{t("insp.danger")}</h2>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-danger delete-btn"
+                  onclick={remove}
+                  disabled={deleting}
+                >
+                  <Icon name="trash-2" size={13} />
+                  {deleting ? t("insp.deleting") : t("insp.deletePage")}
+                </button>
+                <p class="hint">{t("insp.deleteHint")}</p>
+              </section>
+            {/if}
+          </div>
         </aside>
       {/if}
     </div>
+
+    {#if !secondary && currentPath && !app.reviewSession && !app.focusMode}
+      {#if grownBanner === currentPath.path.id}
+        <div class="grown-banner" role="status">
+          <div class="grown-text">
+            <strong class="display">{t("paths.bar.grownTitle")}</strong>
+            <span>{t("paths.bar.grownText", { name: currentPath.path.name })}</span>
+          </div>
+          <button class="btn btn-xs btn-primary" onclick={() => currentPath && void openPathView(currentPath.path.id)}>
+            {t("paths.bar.seeTree")}
+          </button>
+          <button class="btn btn-xs" aria-label={t("paths.bar.dismiss")} onclick={() => (grownBanner = null)}>
+            <Icon name="x" size={12} />
+          </button>
+        </div>
+      {/if}
+      <footer class="path-footer">
+        <div class="path-footer-left">
+          {#if barGrowth}
+            <span class="bar-tree" bind:this={barTree}>
+              <PathTree detail="mini" size={24} seed={currentPath.path.id} read={barGrowth.read} total={barGrowth.total} animate />
+            </span>
+          {/if}
+          <button
+            type="button"
+            class="bar-name ellipsis"
+            title={t("paths.bar.open", { name: currentPath.path.name })}
+            onclick={() => currentPath && void openPathView(currentPath.path.id)}
+          >{currentPath.path.name}</button>
+          <span class="path-step mono-num">
+            {t("paths.position", { n: currentPath.index + 1, total: currentPath.path.pages.length })}
+          </span>
+          {#if barGrowth}
+            <span class="muted bar-mono">{t("paths.bar.read", { read: barGrowth.read, total: barGrowth.total })}</span>
+            <span class="bar-stage">{t(`tree.stage.${barStage}`)}</span>
+          {/if}
+        </div>
+        <div class="path-footer-nav">
+          <button
+            type="button"
+            class="btn btn-xs"
+            disabled={!currentPath.prev}
+            onclick={() => currentPath?.prev && void openInPath(currentPath.path.id, currentPath.prev)}
+          >
+            <Icon name="arrow-left" size={12} />{t("paths.previous")}
+          </button>
+          <button
+            type="button"
+            class="btn btn-xs btn-primary"
+            disabled={!currentPath.next}
+            onclick={() => currentPath?.next && void openInPath(currentPath.path.id, currentPath.next)}
+          >
+            {t("paths.next")}<Icon name="chevron-right" size={12} />
+          </button>
+        </div>
+      </footer>
+    {/if}
+
+    {#if !secondary && app.reviewSession}
+      <div class="review-dock session-bar" data-flash={pressed && pressed !== "skip" ? pressed : undefined}>
+        <div class="hud-left">
+          <span class="rb-label eyebrow" title={t("read.session.active")}>
+            <Icon name="calendar-clock" size={12} />{t("read.session.active")}
+          </span>
+          <div
+            class="hud-progress"
+            role="progressbar"
+            aria-label={t("read.session.progressLabel", { n: Math.min(handled + 1, sessionTotal), total: sessionTotal })}
+            aria-valuemin={0}
+            aria-valuemax={sessionTotal}
+            aria-valuenow={handled}
+          >
+            <span class="hud-count mono-num">
+              {Math.min(handled + 1, sessionTotal)} / {sessionTotal}
+            </span>
+            <span class="hud-track" aria-hidden="true">
+              <span class="hud-fill" style:transform={`scaleX(${fill})`}></span>
+            </span>
+          </div>
+          <span class="hud-time mono-num" title={t("read.session.elapsed")}>{clock}</span>
+        </div>
+
+        <div class="grades" role="group" aria-label={t("read.session.active")}>
+          {#each GRADES as g (g.id)}
+            <button
+              type="button"
+              class="grade"
+              class:pressed={pressed === g.id}
+              data-grade={g.id}
+              onclick={() => grade(g.id)}
+              disabled={saving || pageGone}
+              title={t(`read.session.${g.id}Hint`)}
+            >
+              <span class="g-top"><kbd class="kbd">{g.key}</kbd>{t(`review.${g.id}`)}</span>
+              <span class="g-int mono-num">{preview ? fmtDurationShort(preview[g.id]) : "–"}</span>
+            </button>
+          {/each}
+        </div>
+
+        <div class="hud-right">
+          <button
+            type="button"
+            class="btn btn-xs btn-ghost"
+            class:pressed={pressed === "skip"}
+            onclick={skip}
+            disabled={saving || pageGone}
+            title={t("read.session.skipHint")}
+          >
+            <kbd class="kbd">S</kbd><span class="lbl">{t("read.session.skip")}</span>
+          </button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick={exitSession} title={t("read.session.exitHint")}>
+            <kbd class="kbd">Esc</kbd><span class="lbl">{t("read.session.exit")}</span>
+          </button>
+        </div>
+      </div>
+    {:else if !secondary && !app.focusMode}
+      <div class="review-dock review-bar" class:pulse>
+        {#if page.meta.nextReview}
+          <button
+            type="button"
+            class="btn btn-xs done"
+            class:pressed={pressed === "good"}
+            onclick={() => grade("good")}
+            disabled={saving}
+            title={t("review.doneHint")}
+          >
+            <Icon name="check" size={12} />{t("review.done")}
+          </button>
+          <span class="rb-label eyebrow" title={t("read.nextReview")}>
+            <Icon name="calendar-clock" size={12} />{t("read.nextReview")}
+          </span>
+          {#key page.meta.nextReview}
+            <span class="rb-date mono-num" class:overdue={due?.overdue}>
+              {fmtDateTime(page.meta.nextReview)}
+              {#if due?.overdue}· {due.label}{/if}
+            </span>
+          {/key}
+          <span class="rb-sep" aria-hidden="true"></span>
+          <span class="rb-label rb-secondary eyebrow">{t("read.reschedule")}</span>
+          <div class="rb-btns">
+            <PresetButtons onpick={schedule} disabled={saving || pageGone} current={page.meta.intervalMinutes} />
+          </div>
+          <button type="button" class="btn btn-xs btn-ghost" onclick={clearReview} disabled={saving || pageGone}>
+            {t("common.clear")}
+          </button>
+        {:else}
+          <span class="rb-label eyebrow" title={t("read.reviewIn")}>
+            <Icon name="calendar-clock" size={12} />{t("read.reviewIn")}
+          </span>
+          <div class="rb-btns">
+            <PresetButtons onpick={schedule} disabled={saving || pageGone} />
+          </div>
+        {/if}
+        {#if page.meta.lastReview}
+          <span class="rb-last">{t("read.lastReviewed", { when: timeAgo(page.meta.lastReview) })}</span>
+        {/if}
+        {#if saving}
+          <span class="spinner" role="status" aria-label={t("read.saving")}></span>
+        {/if}
+      </div>
+    {/if}
 
     {#if !secondary && app.historyOpen}
       <HistoryPanel
@@ -2663,44 +2965,89 @@
 
 {#if selection}
   <div class="hl-toolbar" style={`left:${selection.left}px;top:${selection.top}px`} role="toolbar" aria-label={t("hl.toolbar")}>
-    {#each HIGHLIGHT_COLORS as c (c)}
-      <button class="hl-dot" data-hl={c} aria-label={t(`hl.color.${c}`)} title={t(`hl.color.${c}`)} onmousedown={(e) => e.preventDefault()} onclick={() => void highlightSelection(c)}></button>
-    {/each}
-    <button class="hl-note-btn" onmousedown={(e) => e.preventDefault()} onclick={() => void highlightSelection("yellow", true)}>
-      {t("hl.addNote")}
+    <div class="hl-swatches">
+      {#each HIGHLIGHT_COLORS as c (c)}
+        <button
+          type="button"
+          class="hl-dot"
+          data-hl={c}
+          aria-label={t(`hl.color.${c}`)}
+          title={t(`hl.color.${c}`)}
+          onmousedown={(e) => e.preventDefault()}
+          onclick={() => void highlightSelection(c)}
+        ></button>
+      {/each}
+    </div>
+    <span class="hl-sep" aria-hidden="true"></span>
+    <button
+      type="button"
+      class="hl-action-btn"
+      onmousedown={(e) => e.preventDefault()}
+      onclick={() => void highlightSelection("yellow", true)}
+    >
+      <Icon name="chat-text" size={12} />
+      <span>{t("hl.addNote")}</span>
     </button>
     <button
       type="button"
-      class="hl-cloze"
+      class="hl-action-btn hl-cloze"
       title={t("read.hl.clozeTip")}
       onmousedown={(e) => e.preventDefault()}
       onclick={() => void highlightSelection("yellow", false, true)}
     >
-      <Icon name="eye-slash" size={13} />
+      <Icon name="eye-slash" size={12} />
       <span>{t("read.hl.cloze")}</span>
     </button>
   </div>
 {/if}
 
 <style>
+  /* =========================================================================
+     ReadView — Swiss / Linear Monochrome Immersive Reading Environment
+     Pure Neutral Carbon Dark · Pure Architectural White Light · Flat Muted Cobalt
+     ========================================================================= */
+
   .read {
     display: flex;
     flex-direction: column;
     height: 100%;
     min-width: 0;
-    background: var(--surface);
+    background: var(--bg);
+    position: relative;
   }
 
+  /* ------------------------------------------------- Contextual Toolbar (44px) */
+
   .bar {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 14px;
-    min-height: 52px;
+    justify-content: space-between;
+    gap: 12px;
+    height: 44px;
+    padding: 0 12px;
     border-bottom: 1px solid var(--border);
-    background: var(--surface);
-    z-index: 5;
+    background: var(--bg);
+    z-index: var(--z-sticky);
     flex: none;
+    min-width: 0;
+  }
+
+  .read.secondary .bar {
+    height: 40px;
+    padding: 0 10px;
+  }
+
+  .read.focus .bar {
+    display: none;
+  }
+
+  .bar-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
   }
 
   .split-controls {
@@ -2710,93 +3057,151 @@
     flex: none;
   }
 
-  .read.secondary .bar {
-    padding: 6px 12px;
-    min-height: 46px;
+  .back-btn {
+    flex: none;
+    color: var(--muted-strong);
   }
 
-  .read.focus .bar {
-    padding: 5px 14px;
-    min-height: 42px;
-    background: var(--raised);
+  .back-btn:hover {
+    color: var(--text);
   }
 
-  .read.focus .bar .meta {
-    display: none;
-  }
-
-  .read.focus .bar .title {
-    font-size: calc(var(--fs-md) * var(--display-size-adjust));
-  }
-
-  .identity {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .title-row {
+  .breadcrumb {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
+    flex: 1;
+  }
+
+  /* Quiet plain text/icon folder breadcrumb — NO bordered pill box */
+  .crumb-folder {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 170px;
+    padding: 2px 4px;
+    border: none;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    flex: 0 1 auto;
+    min-width: 0;
+    transition:
+      background var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
+  }
+
+  .crumb-folder:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  .crumb-sep {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    color: var(--border-strong);
+  }
+
+  .title-btn {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    flex: 0 1 auto;
+    padding: 3px 6px;
+    margin-left: -4px;
+    border-radius: var(--radius-xs);
+    text-align: left;
+    transition: background var(--t-fast) var(--ease-out);
+  }
+
+  .title-btn:hover {
+    background: var(--surface-hover);
   }
 
   .title {
     min-width: 0;
-    font-family: var(--font-display);
-    font-variation-settings: var(--font-display-settings);
-    font-size-adjust: none;
-    font-size: calc(var(--fs-lg) * var(--display-size-adjust));
-    font-weight: var(--display-weight);
-    line-height: 1.18;
-    letter-spacing: var(--display-tracking);
-  }
-
-  .meta {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    flex-wrap: wrap;
-  }
-
-  .more-tags-btn {
-    border: 1px solid var(--border);
-    cursor: pointer;
-    transition:
-      background var(--t-fast) var(--ease-out),
-      color var(--t-fast) var(--ease-out),
-      border-color var(--t-fast) var(--ease-out);
-  }
-
-  .more-tags-btn:hover {
-    background: var(--accent-soft);
-    border-color: var(--border-hover);
+    font-family: var(--font);
+    font-size: var(--fs-sm);
+    font-weight: 560;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
     color: var(--text);
   }
 
-  .loc {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--muted);
-    font-size: var(--fs-xs);
+  .title-icon {
+    margin-right: 6px;
+    flex: none;
   }
 
+  .vitality-wrap {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .net-pill {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ok);
+    opacity: 0.85;
+  }
+
+  /* Quiet monochrome reading percentage — NO blue badge pill */
+  .progress-pill {
+    flex: none;
+    color: var(--muted);
+    font-size: var(--fs-2xs);
+    font-weight: 500;
+    line-height: 1;
+    padding-left: 2px;
+  }
+
+  /* Razor-thin 1.5px flat muted-cobalt reading progress hairline pinned to toolbar bottom */
+  .bar-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 1.5px;
+    background: var(--accent);
+    transform-origin: left center;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 6;
+    transition:
+      transform 120ms linear,
+      opacity var(--t-fast) var(--ease-out);
+  }
+
+  .bar-progress.visible {
+    opacity: 1;
+  }
+
+  /* Monochrome toolbar clusters */
   .actions {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
     flex: none;
+  }
+
+  .tb-cluster {
+    display: flex;
+    align-items: center;
+    gap: 2px;
   }
 
   .tb-sep {
     width: 1px;
-    height: 16px;
-    background: var(--border-strong);
-    margin: 0 3px;
+    height: 14px;
+    background: var(--border);
+    margin: 0 4px;
     flex: none;
   }
 
@@ -2805,22 +3210,27 @@
   }
 
   .dirty-dot {
-    width: 6px;
-    height: 6px;
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 5px;
+    height: 5px;
     border-radius: 50%;
     background: var(--warn);
     flex: none;
   }
 
-  /* Quiet toolbar: borderless until hovered or switched on. */
-  .actions :global(:where(.btn.btn-sm)) {
+  /* Pure monochrome ghost toolbar buttons */
+  .actions :global(:where(.btn.btn-sm):not(.proposal-pill)) {
     border-color: transparent;
     background: transparent;
     box-shadow: none;
-    color: var(--muted);
+    color: var(--muted-strong);
   }
-  .actions :global(:where(.btn.btn-sm):hover:not(:disabled)) {
-    background: var(--sunken);
+
+  .actions :global(:where(.btn.btn-sm):not(.proposal-pill):hover:not(:disabled)) {
+    background: var(--surface-hover);
+    border-color: transparent;
     color: var(--text);
   }
 
@@ -2828,82 +3238,82 @@
     max-width: 280px;
   }
 
-  .done {
-    color: var(--ok);
-    background: var(--ok-soft);
-    border-color: transparent;
-  }
-  .done:hover:not(:disabled) {
-    filter: brightness(0.97);
-  }
-  .done.pressed {
-    background: color-mix(in oklab, var(--ok) 18%, var(--ok-soft));
+  /* Active toggled toolbar controls use clean neutral surface-active (NOT blue!) */
+  .tb-btn.active {
+    background: var(--surface-active) !important;
+    border-color: transparent !important;
+    color: var(--text) !important;
   }
 
-  /* Narrow windows: keep the review bar sleek without leaving bare ambiguous icons. */
-  @media (max-width: 1240px) {
-    .review-bar .rb-secondary,
-    .review-bar .rb-sep {
-      display: none;
-    }
-    .review-bar .rb-label {
-      letter-spacing: 0.04em;
-    }
-    .session-bar .lbl {
-      display: none;
-    }
-    .grade {
-      min-width: 74px;
-    }
+  .tb-btn.active:hover:not(:disabled) {
+    background: var(--surface-active) !important;
+    color: var(--text) !important;
   }
 
-  @media (max-width: 920px) {
-    .review-bar .rb-last {
-      margin-left: 0;
-    }
+  .quiz-btn {
+    padding-inline: 8px;
   }
 
-  /* Narrow windows: hide secondary toolbar labels cleanly while keeping icon alignment & tooltips. */
-  @media (max-width: 1040px) {
-    .actions .btn-lbl {
-      display: none;
-    }
-    .actions .tb-btn {
-      padding-inline: 7px;
-      gap: 4px;
-    }
+  .tb-count {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
   }
 
-  .more {
-    padding-inline: 6px;
-  }
-  .net-on {
-    color: var(--ok);
-  }
-
-  .details-btn.active {
-    background: var(--sunken);
-    border-color: var(--border-strong);
+  .quiz-btn.active .tb-count {
     color: var(--text);
   }
 
-  .quiz-btn.active {
-    background: var(--leaf-soft);
-    border-color: color-mix(in oklab, var(--leaf) 35%, var(--border-strong));
-    color: var(--leaf);
+  .view-btn {
+    min-width: 28px;
+    padding-inline: 7px;
   }
-  .quiz-btn.active:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--leaf) 14%, var(--leaf-soft));
-    color: var(--leaf);
+
+  .zoom-tag {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted-strong);
   }
+
+  /* Understated flat monochrome proposal button with crisp muted-cobalt dot */
+  .proposal-pill {
+    background: transparent;
+    border-color: var(--border-strong);
+    color: var(--text);
+    box-shadow: none;
+    padding-inline: 8px;
+    font-weight: 500;
+  }
+
+  .proposal-pill:hover:not(:disabled) {
+    background: var(--surface-hover);
+    border-color: var(--border-hover);
+    color: var(--text);
+  }
+
+  .proposal-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex: none;
+  }
+
+  .inspector-toggle.active {
+    background: var(--surface-active) !important;
+    border-color: transparent !important;
+    color: var(--text) !important;
+  }
+
+  /* ------------------------------------------------- Contextual Banners */
 
   .banner {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 16px;
+    padding: 7px 14px;
     border-bottom: 1px solid var(--border);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     flex: none;
   }
 
@@ -2914,21 +3324,49 @@
   }
 
   .banner.proposal {
-    background: var(--raised);
+    background: var(--bg-shell);
+    border-bottom-color: var(--border);
     color: var(--text);
   }
 
+  .banner-icon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    color: var(--accent);
+  }
+
   .banner.danger {
-    background: var(--danger-soft, var(--sunken));
+    background: var(--danger-soft);
+    border-bottom-color: var(--danger-border);
     color: var(--danger);
+  }
+
+  .banner-inline {
+    flex: 1;
+    min-width: 0;
   }
 
   .banner-text {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
     flex: 1;
     min-width: 0;
+  }
+
+  .banner-text strong {
+    font-weight: 560;
+    color: inherit;
+  }
+
+  .banner-text span {
+    color: var(--muted-strong);
+  }
+
+  .banner.warn .banner-text span {
+    color: var(--warn);
+    opacity: 0.9;
   }
 
   .banner-actions {
@@ -2937,240 +3375,57 @@
     flex: none;
   }
 
-  .review-bar {
-    display: flex;
-    align-items: center;
-    gap: 6px 10px;
-    flex-wrap: wrap;
-    padding: 6px 18px;
-    min-height: 38px;
-    border-bottom: 1px solid var(--border);
-    background: var(--raised);
-    font-size: var(--fs-sm);
-    color: var(--muted);
+  /* Review session collapsible highlights strip */
+  .hl-strip {
     flex: none;
+    padding: 6px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-shell);
+    font-size: var(--fs-xs);
   }
 
-  .rb-label {
+  .hl-strip summary {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    white-space: nowrap;
-  }
-
-  .rb-date {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    color: var(--text);
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-xs);
-    white-space: nowrap;
-  }
-  .review-bar.pulse .rb-date {
-    animation: date-in 360ms var(--ease-spring);
-  }
-  @keyframes date-in {
-    from {
-      opacity: 0;
-      transform: translateY(5px);
-    }
-  }
-
-  .rb-date.overdue {
-    color: var(--danger);
-  }
-
-  .rb-sep {
-    width: 1px;
-    height: 14px;
-    background: var(--border-strong);
-    margin: 0 2px;
-  }
-
-  .rb-btns {
-    display: flex;
-    gap: 4px;
-  }
-
-  .rb-last {
-    margin-left: auto;
-    font-size: var(--fs-xs);
-    white-space: nowrap;
-  }
-
-  /* ------------------------------------------------- review session HUD */
-
-  .session-bar {
-    position: relative;
-    isolation: isolate;
-    gap: 8px 12px;
-    padding: 6px 18px;
-    min-height: 44px;
-  }
-  /* The bar takes the colour of the grade just given, then lets go. */
-  .session-bar::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: var(--g-soft);
-    opacity: 0;
-    pointer-events: none;
-  }
-  .session-bar[data-flash]::before {
-    animation: bar-wash 420ms var(--ease-out);
-  }
-  @keyframes bar-wash {
-    0% {
-      opacity: 0;
-    }
-    25% {
-      opacity: 1;
-    }
-    100% {
-      opacity: 0;
-    }
-  }
-
-  [data-grade="again"],
-  [data-flash="again"] {
-    --g: var(--c-rose);
-    --g-soft: var(--c-rose-soft);
-  }
-  [data-grade="hard"],
-  [data-flash="hard"] {
-    --g: var(--c-amber);
-    --g-soft: var(--c-amber-soft);
-  }
-  [data-grade="good"],
-  [data-flash="good"] {
-    --g: var(--c-sage);
-    --g-soft: var(--c-sage-soft);
-  }
-  [data-grade="easy"],
-  [data-flash="easy"] {
-    --g: var(--c-sky);
-    --g-soft: var(--c-sky-soft);
-  }
-
-  .hud-progress {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    flex: 0 1 150px;
-    min-width: 96px;
-  }
-  .hud-count {
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-2xs);
-    line-height: 1;
-    color: var(--text);
-    font-variant-numeric: tabular-nums;
-  }
-  .hud-track {
-    height: 3px;
-    border-radius: 2px;
-    background: var(--border-strong);
-    overflow: hidden;
-  }
-  .hud-fill {
-    display: block;
-    width: 100%;
-    height: 100%;
-    background: var(--c-sage);
-    transform-origin: left center;
-    transform: scaleX(0);
-    transition: transform 400ms var(--ease-spring);
-  }
-  .hud-time {
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-xs);
+    gap: 6px;
+    cursor: pointer;
     color: var(--text-soft);
-    font-variant-numeric: tabular-nums;
+    font-weight: 500;
   }
 
-  .grades {
-    display: flex;
-    gap: 6px;
-    margin-left: auto;
-  }
-  .grade {
+  .hl-strip ul {
+    list-style: none;
+    margin: 8px 0 2px;
+    padding: 0;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 2px;
-    min-width: 88px;
-    padding: 4px 10px 3px;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    color: var(--text);
-    font-size: var(--fs-xs);
-    font-weight: 500;
-    line-height: 1.2;
-    transition:
-      background var(--t-fast) var(--ease-out),
-      border-color var(--t-fast) var(--ease-out),
-      color var(--t-fast) var(--ease-out);
-  }
-  .grade[data-grade="good"] {
-    border-color: color-mix(in oklab, var(--c-sage) 55%, var(--border-strong));
-  }
-  .grade:hover:not(:disabled) {
-    background: var(--g-soft);
-    border-color: var(--g);
-  }
-  .grade:disabled {
-    opacity: 0.45;
-  }
-  .grade .kbd {
-    height: 16px;
-    min-width: 16px;
-    padding: 0 4px;
-  }
-  .g-top {
-    display: inline-flex;
-    align-items: center;
     gap: 6px;
+    max-height: 28vh;
+    overflow-y: auto;
   }
-  .g-int {
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-2xs);
+
+  .hl-quote-inline {
+    padding: 2px 6px;
+    border: 0;
+    border-left: 2px solid var(--hl-solid);
+    border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+    background: var(--hl);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-xs);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .hl-note-text {
+    display: block;
+    margin-top: 2px;
     color: var(--muted);
-  }
-  .grade.pressed,
-  .grade.pressed:disabled {
-    background: var(--g-soft);
-    border-color: var(--g);
-    color: var(--g);
-    opacity: 1;
-  }
-  .grade.pressed .g-int {
-    color: var(--g);
+    font-size: var(--fs-xs);
   }
 
-  /* A quick dip, then a spring back: the same for every pressed control here. */
-  .pressed {
-    animation: press-pop 360ms var(--ease-spring);
-  }
-  @keyframes press-pop {
-    from {
-      transform: scale(0.92);
-    }
-  }
+  /* ------------------------------------------------- Main Content Stage */
 
-  .session-bar :global(.btn-ghost .kbd) {
-    height: 16px;
-    min-width: 16px;
-    padding: 0 4px;
-  }
-
-  /* The page slides out to the left as the next one slides in from the right. */
   .content {
     flex: 1;
     min-height: 0;
@@ -3179,13 +3434,16 @@
       opacity var(--t-med) var(--ease-out),
       transform var(--t-med) var(--ease-out);
   }
+
   .content.leaving {
     opacity: 0;
     transform: translateX(-12px);
   }
+
   .content.enter {
     animation: page-in var(--t-med) var(--ease-out) backwards;
   }
+
   @keyframes page-in {
     from {
       opacity: 0;
@@ -3198,13 +3456,16 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
+    background: var(--bg);
   }
 
+  /* ------------------------------------------------- TOC Left Rail (224px) */
+
   .toc-panel {
-    width: 220px;
+    width: 224px;
     flex: none;
     border-right: 1px solid var(--border);
-    background: var(--raised);
+    background: var(--bg-shell);
     overflow-y: auto;
     overscroll-behavior: contain;
     display: flex;
@@ -3219,21 +3480,34 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 12px 10px 10px 14px;
-    background: var(--raised);
+    height: 36px;
+    padding: 0 8px 0 14px;
+    background: var(--bg-shell);
     border-bottom: 1px solid var(--border);
   }
 
+  .toc-head-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .toc-count {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+
   .toc-close {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
   }
 
   .toc-list {
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding: 8px 6px 16px;
+    padding: 8px 6px 18px;
   }
 
   .toc-item {
@@ -3243,12 +3517,12 @@
     width: 100%;
     padding: 5px 10px 5px 12px;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-xs);
     background: transparent;
-    color: var(--text-soft);
+    color: var(--muted-strong);
     font: inherit;
     font-size: var(--fs-xs);
-    line-height: 1.35;
+    line-height: 1.38;
     text-align: left;
     cursor: pointer;
     transition:
@@ -3258,27 +3532,27 @@
 
   .toc-item[data-level="1"] {
     font-weight: 500;
-    color: var(--text);
+    color: var(--text-soft);
   }
 
   .toc-item[data-level="2"] {
-    padding-left: 22px;
+    padding-left: 20px;
   }
 
   .toc-item[data-level="3"] {
-    padding-left: 32px;
+    padding-left: 30px;
     font-size: var(--fs-2xs);
     color: var(--muted);
   }
 
   .toc-item:hover {
-    background: var(--sunken);
+    background: var(--surface-hover);
     color: var(--text);
   }
 
   .toc-item.active {
-    background: var(--leaf-soft);
-    color: var(--leaf);
+    background: var(--surface-active);
+    color: var(--text);
     font-weight: 500;
   }
 
@@ -3286,11 +3560,10 @@
     content: "";
     position: absolute;
     left: 0;
-    top: 5px;
-    bottom: 5px;
-    width: 2.5px;
-    border-radius: 2px;
-    background: var(--leaf);
+    top: 4px;
+    bottom: 4px;
+    width: 1.5px;
+    background: var(--accent);
   }
 
   .toc-label {
@@ -3299,14 +3572,16 @@
     white-space: nowrap;
   }
 
+  /* ------------------------------------------------- Reading Canvas & Width Framing */
+
   .notice {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 16px;
+    padding: 7px 14px;
     background: var(--warn-soft);
     color: var(--warn);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     border-bottom: 1px solid var(--warn-border);
     flex: none;
   }
@@ -3315,15 +3590,52 @@
     position: relative;
     flex: 1;
     min-height: 0;
+    display: flex;
+    justify-content: center;
+    background: var(--bg);
+    overflow: hidden;
   }
 
+  .frame-holder[data-width="wide"],
+  .frame-holder[data-width="narrow"] {
+    padding: 12px 20px;
+  }
+
+  .frame-stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    transition: max-width var(--t-med) var(--ease-out);
+  }
+
+  .frame-stage[data-width="wide"] {
+    max-width: 980px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+  }
+
+  .frame-stage[data-width="narrow"] {
+    max-width: 740px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+  }
+
+  .edit-preview {
+    padding: 0;
+  }
+
+  /* Focus Mode top progress hairline & calm matte floating exit control */
   .read-progress {
     position: absolute;
     top: 0;
     left: 0;
     right: 0;
-    height: 2px;
-    background: var(--leaf);
+    height: 1.5px;
+    background: var(--accent);
     transform-origin: left center;
     z-index: 20;
     pointer-events: none;
@@ -3337,36 +3649,80 @@
     opacity: 1;
   }
 
-  .focus-exit {
+  .focus-hud {
     position: absolute;
     top: 12px;
-    left: 16px;
+    right: 16px;
     z-index: 24;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 5px 9px 5px 10px;
+    gap: 4px;
+    padding: 3px 4px 3px 9px;
     border: 1px solid var(--border-strong);
-    border-radius: 999px;
+    border-radius: var(--radius);
     background: var(--surface);
+    color: var(--text-soft);
+    box-shadow: var(--shadow);
+    opacity: 0.45;
+    transition:
+      opacity var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out);
+  }
+
+  .focus-hud:hover,
+  .focus-hud:focus-within {
+    opacity: 1;
+    border-color: var(--border-hover);
+  }
+
+  .focus-pct {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted-strong);
+    padding-right: 4px;
+  }
+
+  .focus-sep {
+    width: 1px;
+    height: 14px;
+    background: var(--border);
+  }
+
+  .focus-action {
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-xs);
+    color: var(--muted-strong);
+    transition:
+      background var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
+  }
+
+  .focus-action:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  .focus-exit {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 7px;
+    border-radius: var(--radius-xs);
     color: var(--text-soft);
     font-size: var(--fs-xs);
     font-weight: 500;
-    box-shadow: var(--shadow);
-    opacity: 0.68;
     transition:
-      opacity var(--t-fast) var(--ease-out),
       background var(--t-fast) var(--ease-out),
-      border-color var(--t-fast) var(--ease-out),
       color var(--t-fast) var(--ease-out);
   }
 
   .focus-exit:hover,
   .focus-exit:focus-visible {
-    opacity: 1;
-    border-color: var(--border-hover);
+    background: var(--surface-hover);
     color: var(--text);
-    box-shadow: var(--shadow-lg);
     outline: none;
   }
 
@@ -3386,7 +3742,7 @@
     gap: 10px;
     color: var(--muted);
     font-size: var(--fs-sm);
-    background: var(--surface);
+    background: var(--bg);
     z-index: 1;
   }
 
@@ -3405,9 +3761,12 @@
     opacity: 1;
   }
 
+  /* True neutral carbon canvas (zero navy tint) */
   iframe.dark-canvas {
-    background: #171716;
+    background: #0c0c0d;
   }
+
+  /* ------------------------------------------------- Source Editor Split */
 
   .split {
     flex: 1;
@@ -3415,13 +3774,16 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
+
   .split.below {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   }
+
   .split.solo {
     grid-template-columns: minmax(0, 1fr);
   }
+
   .editor {
     display: flex;
     flex-direction: column;
@@ -3429,46 +3791,186 @@
     min-height: 0;
     border-right: 1px solid var(--border);
   }
+
   .below .editor {
     border-right: none;
     border-bottom: 1px solid var(--border);
   }
+
   .solo .editor {
     border-right: none;
   }
+
   .editor-bar {
     flex: none;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
-    padding: 6px 12px;
+    gap: 6px;
+    min-height: 36px;
+    padding: 4px 12px;
     border-bottom: 1px solid var(--border);
-    background: var(--raised);
+    background: var(--bg-shell);
     font-size: var(--fs-xs);
     color: var(--muted);
   }
+
   .editor-bar .grow {
     flex: 1;
   }
-  .editor-bar .unsaved {
-    color: var(--warn, var(--accent-strong));
+
+  .unsaved-pill {
+    color: var(--warn);
+    font-size: var(--fs-2xs);
+    font-weight: 500;
   }
 
-  .tag-editor {
+  /* ------------------------------------------------- Inspector Right Rail */
+
+  .inspector {
+    width: var(--inspector-w);
+    flex: none;
+    border-left: 1px solid var(--border);
+    background: var(--bg-shell);
     display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 4px;
-    padding: 4px 6px;
-    min-height: 34px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm, 6px);
-    background: var(--surface);
+    flex-direction: column;
+    min-height: 0;
+    animation: insp-in var(--t-med) var(--ease-out);
   }
 
-  .title-icon {
-    margin-right: 6px;
+  @keyframes insp-in {
+    from {
+      transform: translateX(8px);
+      opacity: 0;
+    }
+  }
+
+  /* Crisp flat Swiss underline tab switcher */
+  .insp-tabs-bar {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 0 6px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-shell);
+  }
+
+  .insp-tab {
+    position: relative;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 0 4px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    min-width: 0;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color var(--t-fast) var(--ease-out);
+  }
+
+  .insp-tab:hover {
+    color: var(--text-soft);
+  }
+
+  .insp-tab.active {
+    color: var(--text);
+  }
+
+  .insp-tab.active::after {
+    content: "";
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    bottom: -1px;
+    height: 1.5px;
+    background: var(--accent);
+    pointer-events: none;
+  }
+
+  .insp-tab:focus-visible {
+    outline: 1.5px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  .tab-cnt {
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+
+  .insp-tab.active .tab-cnt {
+    color: var(--text-soft);
+  }
+
+  .tab-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    flex: none;
+  }
+
+  .tab-dot.warn {
+    background: var(--warn);
+  }
+
+  .tab-dot.danger {
+    background: var(--danger);
+  }
+
+  .insp-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 14px 14px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .insp-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .insp-section:first-child {
+    padding-top: 0;
+    border-top: none;
+  }
+
+  .insp-section:last-child {
+    padding-bottom: 0;
+  }
+
+  .insp-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    padding-top: 2px;
+  }
+
+  /* Clean flat empty state — NO dashed card box */
+  .insp-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 8px;
+    padding: 28px 12px;
+  }
+
+  .insp-empty-icon {
+    display: grid;
+    place-items: center;
+    color: var(--muted);
   }
 
   .inspector-title-row {
@@ -3486,11 +3988,11 @@
     flex: none;
     display: grid;
     place-items: center;
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
     border: 1px solid var(--border-input);
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: var(--bg);
     color: var(--muted);
     font-size: var(--fs-md);
     cursor: pointer;
@@ -3502,7 +4004,7 @@
 
   .icon-btn:hover:not(:disabled) {
     border-color: var(--border-input-hover);
-    background: var(--sunken);
+    background: var(--surface-hover);
     color: var(--text);
   }
 
@@ -3510,118 +4012,145 @@
     display: grid;
     grid-template-columns: repeat(9, 1fr);
     gap: 2px;
-    margin-top: 6px;
+    padding: 6px;
+    margin-top: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
   }
 
   .icon-grid button {
     height: 26px;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-xs);
     background: none;
     font-size: var(--fs-md);
     cursor: pointer;
   }
 
   .icon-grid button:hover {
-    background: var(--sunken);
+    background: var(--surface-hover);
   }
 
   .icon-grid .clear-icon {
     color: var(--muted);
   }
 
-  .tag-chip {
-    display: inline-flex;
+  .tag-editor {
+    display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px 6px;
+    min-height: 32px;
+    border: 1px solid var(--border-input);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    transition:
+      border-color var(--t-fast) var(--ease-out),
+      background var(--t-fast) var(--ease-out);
+  }
+
+  .tag-editor:focus-within {
+    background: var(--surface);
+    border-color: var(--accent);
+  }
+
+  .tag-chip {
+    padding: 2px 4px 2px 7px;
     gap: 3px;
-    padding: 2px 4px 2px 8px;
-    border-radius: 999px;
-    background: var(--sunken);
-    border: 1px solid var(--border);
-    font-size: var(--fs-xs);
-    color: var(--text);
   }
 
   .tag-remove {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
     border: none;
     border-radius: 999px;
     background: transparent;
-    color: var(--muted);
+    color: currentColor;
+    opacity: 0.7;
     cursor: pointer;
     padding: 0;
   }
 
   .tag-remove:hover {
-    color: var(--danger);
-    background: var(--danger-soft, var(--sunken));
+    opacity: 1;
+    background: rgba(0, 0, 0, 0.12);
   }
 
   .tag-input {
     flex: 1;
-    min-width: 90px;
+    min-width: 80px;
+    min-height: 22px;
     border: none;
     outline: none;
     background: transparent;
     color: var(--text);
-    font-size: var(--fs-sm);
-    padding: 3px 4px;
+    font-size: var(--fs-xs);
+    padding: 2px 4px;
   }
 
-  .actions-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
+  .tag-input:focus {
+    box-shadow: none;
+    background: transparent;
   }
 
-  .inspector {
-    width: var(--inspector-w);
-    flex: none;
-    border-left: 1px solid var(--border);
-    background: var(--raised);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: 18px 18px 24px;
+  /* Quiet flat monochrome Page Actions */
+  .actions-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .actions-grid .btn {
+    justify-content: flex-start;
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-soft);
+    box-shadow: none;
+  }
+
+  .actions-grid .btn:hover:not(:disabled) {
+    background: var(--surface-hover);
+    border-color: transparent;
+    color: var(--text);
+  }
+
+  .paths-checklist {
+    list-style: none;
+    margin: 0;
+    padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 0;
-    animation: insp-in var(--t-slow) var(--ease-out);
+    gap: 2px;
   }
 
-  @keyframes insp-in {
-    from {
-      transform: translateX(12px);
-      opacity: 0;
-    }
-  }
-
-  .insp-section {
+  .path-check {
     display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 16px 0;
-    border-top: 1px solid var(--border);
-  }
-
-  .insp-section:first-child {
-    padding-top: 0;
-    border-top: none;
-  }
-
-  .insp-section:last-child {
-    padding-bottom: 0;
-  }
-
-  .insp-actions {
-    display: flex;
+    align-items: center;
     gap: 8px;
-    justify-content: flex-end;
+    padding: 5px 6px;
+    margin: 0 -6px;
+    border-radius: var(--radius-xs);
+    min-width: 0;
+    font-size: var(--fs-sm);
+    cursor: pointer;
+    transition: background var(--t-fast) var(--ease-out);
   }
 
+  .path-check:hover {
+    background: var(--surface-hover);
+  }
+
+  .plant-new {
+    align-self: flex-start;
+    margin-left: -6px;
+  }
+
+  /* Flat hairline-divided metadata rows — NO outer card container */
   .facts {
     display: flex;
     flex-direction: column;
@@ -3631,31 +4160,31 @@
   .facts > div {
     display: flex;
     justify-content: space-between;
+    align-items: center;
     gap: 10px;
-    padding: 8px 0;
-    font-size: var(--fs-sm);
-    border-bottom: 1px solid var(--border);
+    padding: 6px 0;
+    font-size: var(--fs-xs);
+    border-bottom: 1px solid var(--border-subtle);
   }
 
-  .facts > div:first-child {
-    border-top: 1px solid var(--border);
+  .facts > div:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
   }
 
   .facts dt {
     color: var(--muted);
+    flex: none;
   }
 
   .facts dd {
     margin: 0;
-    color: var(--text);
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
+    color: var(--text-soft);
     font-size: var(--fs-xs);
     text-align: right;
-  }
-
-  .delete-btn {
-    align-self: flex-start;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .link-btn {
@@ -3665,172 +4194,72 @@
     padding: 0;
     border: 0;
     background: none;
-    color: var(--accent);
+    color: var(--text);
     font: inherit;
+    max-width: 100%;
     cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: var(--border-strong);
+    text-underline-offset: 2px;
   }
 
   .link-btn:hover {
-    text-decoration: underline;
+    text-decoration-color: var(--text);
   }
 
-  .path-bar {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 16px;
-    border-bottom: 1px solid var(--border);
-    background: var(--raised);
-    font-size: var(--fs-sm);
-    flex: none;
-    min-width: 0;
+  /* ------------------------------------------------- Highlights & Notes */
+
+  [data-hl="yellow"] {
+    --hl: rgba(250, 204, 21, 0.2);
+    --hl-solid: #d4a34a;
+  }
+  [data-hl="green"] {
+    --hl: rgba(52, 211, 153, 0.18);
+    --hl-solid: #4ea87e;
+  }
+  [data-hl="blue"] {
+    --hl: rgba(96, 165, 250, 0.2);
+    --hl-solid: #5d86d8;
+  }
+  [data-hl="pink"] {
+    --hl: rgba(244, 114, 182, 0.2);
+    --hl-solid: #d16d91;
   }
 
-  .path-bar .grow {
-    flex: 1;
-  }
-
-  .path-bar .muted {
-    color: var(--muted);
-    white-space: nowrap;
-  }
-
-  .bar-tree {
-    display: inline-flex;
-    flex: none;
-    color: var(--text-soft);
-  }
-
-  .bar-name {
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--text);
-    font: inherit;
-    font-weight: 600;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .bar-name:hover {
-    text-decoration: underline;
-  }
-
-  .bar-mono {
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-xs);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .grown-banner {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 8px 16px;
-    border-bottom: 1px solid var(--border);
-    background: var(--c-sage-soft);
-    font-size: var(--fs-sm);
-    flex: none;
-    animation: grown-in var(--t-enter) var(--ease-out);
-  }
-
-  .grown-text {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    flex: 1;
-    min-width: 0;
-  }
-
-  .grown-text strong {
-    font-size: var(--fs-lg);
-    font-weight: 500;
-  }
-
-  @keyframes grown-in {
-    from {
-      opacity: 0;
-      transform: translateY(-4px);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .grown-banner {
-      animation: none;
-    }
-  }
-
-  .path-check {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    cursor: pointer;
-  }
-
-  .plant-new {
-    align-self: flex-start;
-    margin-top: -4px;
-  }
-
-  .health {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    font-size: var(--fs-sm);
-  }
-
-  .health li {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 4px 8px;
-    align-items: start;
-    color: var(--text-soft);
-  }
-
-  .health li[data-level="error"] {
-    color: var(--danger);
-  }
-
-  .health li[data-level="warn"] {
-    color: var(--warn);
-  }
-
-  .health li :global(svg) {
-    margin-top: 3px;
-  }
-
-  .health li .btn {
-    grid-column: 2;
-    justify-self: start;
-  }
-
+  /* Flat hairline-divided highlights list — NO nested card soup */
   .hl-list {
     list-style: none;
     margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 0;
   }
 
-  .hl-list li {
+  .hl-card {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px 10px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+    gap: 8px;
+    padding: 12px 2px 12px 10px;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--border);
+    border-left: 2px solid var(--hl-solid);
+    border-radius: 0;
+    transition: background var(--t-fast) var(--ease-out);
   }
 
-  .hl-list li.focused {
-    border-color: var(--text-soft);
+  .hl-card:first-child {
+    padding-top: 2px;
+  }
+
+  .hl-card:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .hl-card.focused {
+    background: var(--surface-hover);
   }
 
   .hl-head {
@@ -3841,53 +4270,27 @@
 
   .hl-colors {
     display: flex;
-    gap: 4px;
+    gap: 5px;
   }
 
-  [data-hl="yellow"] { --hl: rgba(250, 204, 21, 0.55); }
-  [data-hl="green"] { --hl: rgba(74, 222, 128, 0.5); }
-  [data-hl="blue"] { --hl: rgba(96, 165, 250, 0.5); }
-  [data-hl="pink"] { --hl: rgba(244, 114, 182, 0.5); }
-
   .hl-dot {
-    width: 16px;
-    height: 16px;
+    width: 13px;
+    height: 13px;
     padding: 0;
-    border: 2px solid var(--surface);
+    border: 2px solid var(--bg-shell);
     border-radius: 50%;
-    outline: 1px solid var(--border);
-    background: var(--hl);
+    outline: 1px solid var(--border-strong);
+    background: var(--hl-solid);
     cursor: pointer;
+    transition: transform var(--t-fast) var(--ease-out);
+  }
+
+  .hl-dot:hover {
+    transform: scale(1.15);
   }
 
   .hl-dot.on {
-    outline: 2px solid var(--text);
-  }
-
-  .hl-quote {
-    padding: 0;
-    border: 0;
-    background: linear-gradient(transparent 55%, var(--hl) 55%);
-    color: var(--text);
-    font: inherit;
-    font-size: var(--fs-sm);
-    text-align: left;
-    cursor: pointer;
-    display: -webkit-box;
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  .hl-lost {
-    font-size: var(--fs-2xs);
-    color: var(--warn);
-  }
-
-  .hl-list textarea {
-    font-size: var(--fs-sm);
-    resize: vertical;
+    outline: 1.5px solid var(--text);
   }
 
   .hl-head-actions {
@@ -3903,17 +4306,52 @@
   }
 
   .hl-cloze-toggle.active {
-    color: var(--leaf);
-    background: var(--leaf-soft);
+    color: var(--text);
+    background: var(--surface-active);
+  }
+
+  .hl-quote {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-xs);
+    line-height: 1.5;
+    text-align: left;
+    cursor: pointer;
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .hl-quote:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--border-hover);
+    text-underline-offset: 2px;
+  }
+
+  .hl-lost {
+    font-size: var(--fs-2xs);
+    color: var(--warn);
+  }
+
+  .hl-card textarea {
+    font-size: var(--fs-xs);
+    min-height: 48px;
+    padding: 6px 8px;
+    resize: vertical;
   }
 
   .hl-cloze-pill {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 2px 8px;
+    padding: 2px 7px;
     border: 1px dashed var(--border-strong);
-    border-radius: 999px;
+    border-radius: var(--radius-xs);
     background: var(--sunken);
     color: var(--muted);
     font: inherit;
@@ -3929,81 +4367,7 @@
     border-color: var(--border-hover);
   }
 
-  .hl-strip {
-    flex: none;
-    padding: 6px 16px;
-    border-bottom: 1px solid var(--border);
-    background: var(--raised);
-    font-size: var(--fs-sm);
-  }
-
-  .hl-strip summary {
-    cursor: pointer;
-    color: var(--text-soft);
-  }
-
-  .hl-strip ul {
-    list-style: none;
-    margin: 6px 0 2px;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    max-height: 30vh;
-    overflow-y: auto;
-  }
-
-  .hl-note-text {
-    display: block;
-    color: var(--muted);
-    font-size: var(--fs-xs);
-  }
-
-  .hl-toolbar {
-    position: fixed;
-    z-index: var(--z-palette);
-    transform: translateX(-50%);
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 8px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    background: var(--surface);
-    box-shadow: var(--shadow-lg);
-  }
-
-  .hl-note-btn {
-    padding: 2px 8px;
-    border: 0;
-    border-radius: 999px;
-    background: var(--sunken);
-    color: var(--text);
-    font-size: var(--fs-xs);
-    cursor: pointer;
-  }
-
-  .hl-cloze {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 8px;
-    border: 0;
-    border-radius: 999px;
-    background: var(--sunken);
-    color: var(--text);
-    font-size: var(--fs-xs);
-    cursor: pointer;
-    white-space: nowrap;
-    transition:
-      background var(--t-fast) var(--ease-out),
-      color var(--t-fast) var(--ease-out);
-  }
-
-  .hl-cloze:hover {
-    background: var(--leaf-soft);
-    color: var(--leaf);
-  }
+  /* ------------------------------------------------- Links & Backlinks */
 
   .links-head {
     display: flex;
@@ -4013,8 +4377,8 @@
   }
 
   .links-sub {
-    margin: 8px 0 4px;
-    font-size: var(--fs-xs);
+    margin: 6px 0 2px;
+    font-size: var(--fs-2xs);
     font-weight: 500;
     color: var(--muted);
   }
@@ -4025,29 +4389,122 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    font-size: var(--fs-sm);
+    gap: 1px;
   }
 
-  .links-list .link-btn {
+  /* Flat monochrome link rows — NO nested card borders */
+  .link-row {
+    width: calc(100% + 12px);
+    margin: 0 -6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border: none;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--text-soft);
+    font-size: var(--fs-xs);
+    font-weight: 500;
     text-align: left;
+    transition:
+      background var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
   }
 
-  .links-list .broken {
-    color: var(--muted);
+  .link-row:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  .link-row span {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .broken-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 2px;
+    color: var(--danger);
+    font-size: var(--fs-xs);
     text-decoration: line-through;
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
+  }
+
+  /* ------------------------------------------------- Health & Provenance */
+
+  .health-ok {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 0;
+    color: var(--ok);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+  }
+
+  .health {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
     font-size: var(--fs-xs);
   }
 
+  .health li {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border-subtle);
+    color: var(--text-soft);
+  }
+
+  .health li:first-child {
+    padding-top: 2px;
+  }
+
+  .health li:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .health li[data-level="error"] {
+    color: var(--danger);
+  }
+
+  .health li[data-level="warn"] {
+    color: var(--warn);
+  }
+
+  .health-ico {
+    flex: none;
+    margin-top: 2px;
+  }
+
+  .health-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    line-height: 1.45;
+  }
+
   .source-prompt {
-    margin-top: 8px;
-    font-size: var(--fs-sm);
+    margin-top: 4px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle);
+    font-size: var(--fs-xs);
   }
 
   .source-prompt summary {
-    color: var(--muted);
+    color: var(--muted-strong);
+    font-weight: 500;
     cursor: pointer;
   }
 
@@ -4057,13 +4514,460 @@
     overflow: auto;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    color: var(--text);
+    color: var(--text-soft);
+    line-height: 1.5;
+  }
+
+  .danger-section {
+    padding-top: 16px;
+  }
+
+  .delete-btn {
+    align-self: flex-start;
   }
 
   .hint {
     font-size: var(--fs-xs);
     color: var(--muted);
+    line-height: 1.45;
   }
+
+  /* ------------------------------------------------- Path Step Navigation Footer */
+
+  .grown-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 16px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-shell);
+    font-size: var(--fs-xs);
+    flex: none;
+    animation: grown-in var(--t-enter) var(--ease-out);
+  }
+
+  .grown-text {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .grown-text strong {
+    font-size: var(--fs-sm);
+    font-weight: 560;
+    color: var(--ok);
+  }
+
+  @keyframes grown-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  .path-footer {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 38px;
+    padding: 5px 14px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-shell);
+    font-size: var(--fs-xs);
+    min-width: 0;
+  }
+
+  .path-footer-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .path-footer-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+
+  .bar-tree {
+    display: inline-flex;
+    flex: none;
+    color: var(--text-soft);
+  }
+
+  .bar-name {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-weight: 560;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .bar-name:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .path-step {
+    color: var(--muted-strong);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .bar-mono {
+    font-family: var(--mono);
+    font-variation-settings: var(--font-mono-settings);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .bar-stage {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  /* ------------------------------------------------- Review & Session Bottom Dock */
+
+  .review-dock {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px 12px;
+    flex-wrap: wrap;
+    padding: 6px 14px;
+    min-height: 38px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-shell);
+    font-size: var(--fs-xs);
+    color: var(--muted);
+  }
+
+  .rb-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
+  .rb-date {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--text);
+    font-size: var(--fs-xs);
+    white-space: nowrap;
+  }
+
+  .review-bar.pulse .rb-date {
+    animation: date-in 360ms var(--ease-spring);
+  }
+
+  @keyframes date-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  .rb-date.overdue {
+    color: var(--danger);
+    font-weight: 560;
+  }
+
+  .rb-sep {
+    width: 1px;
+    height: 14px;
+    background: var(--border);
+    margin: 0 2px;
+  }
+
+  .rb-btns {
+    display: flex;
+    gap: 4px;
+  }
+
+  .rb-last {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .done {
+    color: var(--text);
+    background: var(--surface);
+    border-color: var(--border-strong);
+  }
+
+  .done:hover:not(:disabled) {
+    border-color: var(--ok);
+    color: var(--ok);
+    background: var(--ok-soft);
+  }
+
+  .done.pressed {
+    background: var(--ok-soft);
+    border-color: var(--ok);
+    color: var(--ok);
+  }
+
+  /* Review Session Bottom Recall Dock */
+  .session-bar {
+    position: relative;
+    isolation: isolate;
+    justify-content: space-between;
+    border-top-color: var(--border);
+    padding: 8px 16px;
+    min-height: 52px;
+    background: var(--bg-shell);
+  }
+
+  .session-bar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--g-soft);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .session-bar[data-flash]::before {
+    animation: bar-wash 420ms var(--ease-out);
+  }
+
+  @keyframes bar-wash {
+    0% { opacity: 0; }
+    25% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  [data-grade="again"],
+  [data-flash="again"] {
+    --g: var(--c-rose);
+    --g-soft: var(--c-rose-soft);
+  }
+  [data-grade="hard"],
+  [data-flash="hard"] {
+    --g: var(--c-amber);
+    --g-soft: var(--c-amber-soft);
+  }
+  [data-grade="good"],
+  [data-flash="good"] {
+    --g: var(--accent);
+    --g-soft: var(--accent-soft);
+  }
+  [data-grade="easy"],
+  [data-flash="easy"] {
+    --g: var(--c-sage);
+    --g-soft: var(--c-sage-soft);
+  }
+
+  .hud-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 0 1 auto;
+  }
+
+  .hud-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+  }
+
+  .hud-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 128px;
+  }
+
+  .hud-count {
+    font-size: 11px;
+    font-weight: 560;
+    line-height: 1;
+    color: var(--text);
+  }
+
+  .hud-track {
+    height: 2px;
+    background: var(--border-strong);
+    overflow: hidden;
+  }
+
+  .hud-fill {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--accent);
+    transform-origin: left center;
+    transform: scaleX(0);
+    transition: transform 400ms var(--ease-spring);
+  }
+
+  .hud-time {
+    font-size: var(--fs-xs);
+    color: var(--muted-strong);
+  }
+
+  .grades {
+    display: flex;
+    gap: 6px;
+  }
+
+  .grade {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 92px;
+    padding: 5px 11px 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    line-height: 1.2;
+    transition:
+      background var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
+  }
+
+  .grade:hover:not(:disabled) {
+    background: var(--g-soft);
+    border-color: var(--g);
+  }
+
+  .grade:disabled {
+    opacity: 0.45;
+  }
+
+  .grade .kbd {
+    height: 16px;
+    min-width: 16px;
+    padding: 0 4px;
+  }
+
+  .g-top {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .g-int {
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+
+  .grade.pressed,
+  .grade.pressed:disabled {
+    background: var(--g-soft);
+    border-color: var(--g);
+    color: var(--g);
+    opacity: 1;
+  }
+
+  .grade.pressed .g-int {
+    color: var(--g);
+  }
+
+  .pressed {
+    animation: press-pop 360ms var(--ease-spring);
+  }
+
+  @keyframes press-pop {
+    from {
+      transform: scale(0.95);
+    }
+  }
+
+  .session-bar :global(.btn-ghost .kbd) {
+    height: 16px;
+    min-width: 16px;
+    padding: 0 4px;
+  }
+
+  /* ------------------------------------------------- Floating Selection Popover */
+
+  .hl-toolbar {
+    position: fixed;
+    z-index: var(--z-popover);
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 6px 4px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    animation: pop-in var(--t-instant) var(--ease-out);
+  }
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateX(-50%) translateY(4px);
+    }
+  }
+
+  .hl-swatches {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .hl-toolbar .hl-dot {
+    border-color: var(--surface);
+  }
+
+  .hl-sep {
+    width: 1px;
+    height: 14px;
+    background: var(--border);
+  }
+
+  .hl-action-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border: none;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--text-soft);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      background var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
+  }
+
+  .hl-action-btn:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  /* ------------------------------------------------- Loading & Error States */
 
   .load,
   .err-wrap {
@@ -4080,7 +4984,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 28px 32px;
+    padding: 24px 28px;
     max-width: 460px;
   }
 
@@ -4097,5 +5001,42 @@
     display: flex;
     gap: 8px;
     margin-top: 8px;
+  }
+
+  /* ------------------------------------------------- Responsive Adaptations */
+
+  @media (max-width: 1240px) {
+    .review-bar .rb-secondary,
+    .review-bar .rb-sep {
+      display: none;
+    }
+    .session-bar .lbl {
+      display: none;
+    }
+    .grade {
+      min-width: 76px;
+    }
+  }
+
+  @media (max-width: 1080px) {
+    .actions .btn-lbl {
+      display: none;
+    }
+    .crumb-folder {
+      max-width: 110px;
+    }
+  }
+
+  @media (max-width: 920px) {
+    .review-bar .rb-last {
+      margin-left: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .grown-banner,
+    .hl-toolbar {
+      animation: none;
+    }
   }
 </style>

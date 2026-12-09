@@ -24,26 +24,33 @@
 <style>
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 220px;
+    grid-template-columns: minmax(0, 1fr) 232px;
     align-items: center;
-    gap: 12px 28px;
-    padding: 18px 24px;
+    gap: 12px 24px;
+    padding: 14px 0;
+    min-width: 0;
   }
   .row.stacked {
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
+    gap: 12px;
   }
   .copy {
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
   }
   h3 {
-    font-size: var(--fs-base);
+    font-size: var(--fs-sm);
     font-weight: 500;
-    margin-bottom: 2px;
+    line-height: 1.35;
+    color: var(--text);
   }
   p {
     color: var(--muted);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
+    line-height: 1.48;
     overflow-wrap: anywhere;
   }
   .control {
@@ -54,13 +61,14 @@
   }
   .stacked .control {
     justify-content: flex-start;
+    width: 100%;
   }
 
-  @container settings (max-width: 560px) {
+  @container settings (max-width: 540px) {
     .row {
       grid-template-columns: minmax(0, 1fr);
       align-items: start;
-      padding: 18px 20px;
+      padding: 14px 0;
     }
     .control {
       justify-content: flex-start;

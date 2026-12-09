@@ -9,36 +9,51 @@
   }: { id: string; title: string; note?: string; children: Snippet } = $props();
 </script>
 
-<section aria-labelledby={id}>
-  <h2 {id}>{title}</h2>
-  <div class="card rows">{@render children()}</div>
+<section class="settings-section" aria-labelledby={id}>
+  <header class="section-header">
+    <h2 {id}>{title}</h2>
+  </header>
+  <div class="section-group">{@render children()}</div>
   {#if note}<p class="note">{note}</p>{/if}
 </section>
 
 <style>
-  h2 {
-    margin-bottom: 10px;
-    font-family: var(--font-display);
-    font-variation-settings: var(--font-display-settings);
-    font-size-adjust: none;
-    font-size: calc(var(--fs-lg) * var(--display-size-adjust));
-    font-weight: var(--display-weight);
-    letter-spacing: var(--display-tracking);
-    line-height: var(--display-leading);
-    color: var(--text);
-  }
-  .rows {
+  .settings-section {
     display: flex;
     flex-direction: column;
-    /* clip nothing: dropdown menus are allowed to extend past the card */
+    gap: 10px;
+    min-width: 0;
+  }
+  .section-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  h2 {
+    font-family: var(--font);
+    font-variation-settings: var(--font-ui-settings);
+    font-size: var(--fs-sm);
+    font-weight: 560;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+    color: var(--text);
+  }
+  .section-group {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    /* clip nothing: dropdown menus are allowed to extend past the group */
     overflow: visible;
   }
-  .rows > :global(* + *) {
-    border-top: 1px solid var(--border);
+  .section-group > :global(* + *) {
+    border-top: 1px solid var(--border-subtle);
   }
   .note {
-    margin-top: 10px;
     color: var(--muted);
     font-size: var(--fs-xs);
+    line-height: 1.5;
   }
 </style>

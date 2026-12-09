@@ -109,10 +109,13 @@
 <div class="overlay" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
   <div class="dialog card" role="dialog" aria-modal="true" aria-labelledby="ai-import-title">
     <header class="dlg-head">
-      <h2 id="ai-import-title" class="display">{t("aiImport.title")}</h2>
+      <div class="head-title">
+        <span class="head-badge" aria-hidden="true"><Icon name="sparkle" size={15} /></span>
+        <h2 id="ai-import-title" class="display">{t("aiImport.title")}</h2>
+      </div>
       <button
         bind:this={closeBtn}
-        class="btn btn-ghost btn-icon"
+        class="btn btn-ghost btn-icon btn-sm"
         aria-label={t("common.close")}
         disabled={step === "scanning" || step === "importing"}
         onclick={close}
@@ -122,67 +125,77 @@
     </header>
 
     {#if step === "pick" || step === "scanning"}
-      <p class="lead">{t("aiImport.lead")}</p>
-      <ol class="how">
-        <li><strong>Claude</strong> · {t("aiImport.howClaude")}</li>
-        <li><strong>ChatGPT</strong> · {t("aiImport.howChatgpt")}</li>
-      </ol>
-      {#if error}<p class="err" role="alert">{error}</p>{/if}
+      <div class="dlg-body">
+        <p class="lead">{t("aiImport.lead")}</p>
+        <ol class="how">
+          <li>
+            <span class="how-badge">Claude</span>
+            <span>{t("aiImport.howClaude")}</span>
+          </li>
+          <li>
+            <span class="how-badge">ChatGPT</span>
+            <span>{t("aiImport.howChatgpt")}</span>
+          </li>
+        </ol>
+        {#if error}<p class="err" role="alert">{error}</p>{/if}
+      </div>
       <footer class="foot">
         {#if step === "scanning"}
           <span class="spinner" role="status" aria-label={t("aiImport.scanning")}></span>
-          <span class="muted">{t("aiImport.scanning")}</span>
+          <span class="muted mono-num">{t("aiImport.scanning")}</span>
         {/if}
         <button class="btn btn-primary" onclick={pickFile} disabled={step === "scanning"}>
           <Icon name="upload" size={13} />{t("aiImport.pick")}
         </button>
       </footer>
     {:else if listing}
-      <p class="summary">
-        {t("aiImport.found", {
-          count: listing.candidates.length,
-          conversations: listing.conversations,
-          fresh: fresh.length,
-        })}
-        {#if listing.unsupported > 0}<span class="muted">· {t("aiImport.unsupported", { count: listing.unsupported })}</span>{/if}
-      </p>
+      <div class="dlg-body">
+        <p class="summary">
+          {t("aiImport.found", {
+            count: listing.candidates.length,
+            conversations: listing.conversations,
+            fresh: fresh.length,
+          })}
+          {#if listing.unsupported > 0}<span class="muted">· {t("aiImport.unsupported", { count: listing.unsupported })}</span>{/if}
+        </p>
 
-      {#if listing.candidates.length === 0}
-        <p class="muted">{t("aiImport.none")}</p>
-      {:else}
-        <div class="controls">
-          <input type="search" bind:value={filter} placeholder={t("aiImport.filter")} aria-label={t("aiImport.filter")} />
-          <button class="btn btn-sm btn-ghost" onclick={toggleAllShown} disabled={!shown.some((c) => !c.alreadyImported)}>
-            {allShownSelected ? t("aiImport.selectNone") : t("aiImport.selectAll")}
-          </button>
-        </div>
-        <ul class="list" aria-label={t("aiImport.listLabel")}>
-          {#each shown as c (c.key)}
-            <li class:done={c.alreadyImported}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={c.alreadyImported || selected.has(c.key)}
-                  disabled={c.alreadyImported}
-                  onchange={() => toggle(c.key)}
-                />
-                <span class="main">
-                  <span class="title ellipsis">{c.title}</span>
-                  <span class="sub ellipsis">
-                    {c.tool} · {fmtDate(c.createdAt)}{#if c.conversation}{" · "}{c.conversation}{/if}
-                    {#if c.alreadyImported}{" · "}{t("aiImport.already")}{/if}
+        {#if listing.candidates.length === 0}
+          <p class="muted">{t("aiImport.none")}</p>
+        {:else}
+          <div class="controls">
+            <input type="search" bind:value={filter} placeholder={t("aiImport.filter")} aria-label={t("aiImport.filter")} />
+            <button class="btn btn-sm" onclick={toggleAllShown} disabled={!shown.some((c) => !c.alreadyImported)}>
+              {allShownSelected ? t("aiImport.selectNone") : t("aiImport.selectAll")}
+            </button>
+          </div>
+          <ul class="list" aria-label={t("aiImport.listLabel")}>
+            {#each shown as c (c.key)}
+              <li class:done={c.alreadyImported}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={c.alreadyImported || selected.has(c.key)}
+                    disabled={c.alreadyImported}
+                    onchange={() => toggle(c.key)}
+                  />
+                  <span class="main">
+                    <span class="title ellipsis">{c.title}</span>
+                    <span class="sub ellipsis mono-num">
+                      {c.tool} · {fmtDate(c.createdAt)}{#if c.conversation}{" · "}{c.conversation}{/if}
+                      {#if c.alreadyImported}{" · "}{t("aiImport.already")}{/if}
+                    </span>
                   </span>
-                </span>
-              </label>
-            </li>
-          {/each}
-        </ul>
-        <label class="folder">
-          <span>{t("aiImport.folder")}</span>
-          <input type="text" bind:value={folder} placeholder={t("import.rootFolder")} />
-        </label>
-      {/if}
-      {#if error}<p class="err" role="alert">{error}</p>{/if}
+                </label>
+              </li>
+            {/each}
+          </ul>
+          <label class="folder">
+            <span>{t("aiImport.folder")}</span>
+            <input type="text" bind:value={folder} placeholder={t("import.rootFolder")} />
+          </label>
+        {/if}
+        {#if error}<p class="err" role="alert">{error}</p>{/if}
+      </div>
       <footer class="foot">
         {#if step === "importing"}
           <span class="spinner" role="status" aria-label={t("aiImport.importing")}></span>
@@ -204,55 +217,112 @@
     display: flex;
     align-items: flex-start;
     justify-content: center;
-    padding: 10vh 24px 24px;
+    padding: 9vh 24px 24px;
     background: var(--scrim);
+    animation: ai-imp-fade var(--t-fast) var(--ease-out);
   }
   .dialog {
-    width: 620px;
-    max-width: 100%;
-    max-height: 100%;
+    width: min(600px, 100%);
+    max-height: 82vh;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 24px 28px 22px;
-    border-radius: var(--radius-lg);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
     box-shadow: var(--shadow-lg);
     overflow: hidden;
+    animation: ai-imp-pop var(--t-fast) var(--ease-out);
   }
   .dlg-head {
+    flex: none;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px 13px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .head-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .head-badge {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-sm);
+    background: var(--sunken);
+    border: 1px solid var(--border);
+    color: var(--text-soft);
   }
   h2 {
-    font-size: var(--fs-2xl);
+    font-size: var(--fs-lg);
+  }
+  .dlg-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px 20px;
   }
   .lead,
   .summary {
     margin: 0;
     color: var(--text-soft);
     font-size: var(--fs-sm);
+    line-height: 1.55;
   }
   .how {
+    list-style: none;
     margin: 0;
-    padding-left: 20px;
+    padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
+  }
+  .how li {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--raised);
     font-size: var(--fs-sm);
     color: var(--text-soft);
+  }
+  .how-badge {
+    flex: none;
+    padding: 1px 7px;
+    border-radius: var(--radius-xs);
+    background: var(--sunken);
+    border: 1px solid var(--border-strong);
+    color: var(--text-soft);
+    font-family: var(--mono);
+    font-variation-settings: var(--font-mono-settings);
+    font-size: var(--fs-2xs);
+    font-weight: 500;
   }
   .muted {
     color: var(--muted);
   }
   .err {
     margin: 0;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--danger-border);
+    background: var(--danger-soft);
     color: var(--danger);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
   }
   .controls {
     display: flex;
     gap: 8px;
+    align-items: center;
   }
   .controls input {
     flex: 1;
@@ -262,31 +332,45 @@
     margin: 0;
     padding: 0;
     overflow-y: auto;
-    max-height: 40vh;
+    max-height: 38vh;
     border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
+    background: var(--bg);
   }
   .list li + li {
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--border-subtle);
   }
   .list label {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 10px;
+    padding: 8px 12px;
     cursor: pointer;
+    transition: background var(--t-instant) var(--ease-out);
+  }
+  .list label:hover {
+    background: var(--surface-hover);
+  }
+  .list input[type="checkbox"] {
+    accent-color: var(--accent);
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    flex: none;
   }
   .list li.done {
-    opacity: 0.6;
+    opacity: 0.55;
   }
   .main {
     display: flex;
     flex-direction: column;
+    gap: 2px;
     min-width: 0;
   }
   .title {
     font-size: var(--fs-sm);
     font-weight: 500;
+    color: var(--text);
   }
   .sub {
     font-size: var(--fs-2xs);
@@ -296,15 +380,30 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    color: var(--muted-strong);
   }
   .folder input {
     flex: 1;
   }
   .foot {
+    flex: none;
     display: flex;
     align-items: center;
     justify-content: flex-end;
     gap: 10px;
+    padding: 12px 22px;
+    border-top: 1px solid var(--border);
+    background: var(--raised);
+  }
+  @keyframes ai-imp-fade {
+    from { opacity: 0; }
+  }
+  @keyframes ai-imp-pop {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.985);
+    }
   }
 </style>

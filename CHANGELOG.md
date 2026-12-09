@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- Full Swiss / Linear Monochrome UI/UX redesign across the entire desktop interface: pure neutral carbon dark surfaces (`#0c0c0d`) and crisp architectural white light surfaces (`#ffffff`), flat `1px` hairline-divided layouts, pure `Geist` + `Geist Mono` typography, restrained flat muted-cobalt accents, and redesigned geometric brand mark and empty-state illustrations.
+- Redesigned application shell and navigation: integrated 36px title bar with centered command palette launcher (`Ctrl/⌘ K`), quick theme toggle, and AI panel trigger (`Ctrl/⌘ J`); streamlined sidebar with flat neutral active indicators, inline reading path progress bars, bounded top-8 tag section with expandable inline filter (`+N more`), and pinned bottom utility dock.
+- Redesigned Today, Library, and Highlights views: hairline-divided Today command center with inline telemetry strip, priority review band, reading paths, recent activity, and memory cadence; high-density Library grid and list views with floating bulk-action dock; and Highlights studio with inline note editing and 4-color highlight switching.
+- Redesigned Reader experience and panels: monochrome 44px toolbar with `1.5px` reading progress hairline, flat 4-tab underline Inspector (Details, Highlights, Links, Health), docked review and path controls, matte Focus mode HUD, and matching neutral dark/light CodeMirror themes for source editing and diff review.
+- Redesigned Review, Reading Paths, Knowledge Graph, Settings, and secondary workflows: hairline-divided spaced-repetition queue, forecast chart, and 365-day cadence heatmap; split Reading Path curriculum timeline with calm graphite/slate-cobalt 2D/3D tree canvas; flat dot-free Knowledge Graph with muted-cobalt ego-network highlighting and docked node inspector; and two-column linear Settings layout with live dark/light theme previews.
+- Lazy-loaded `ReviewView` and `CommandPalette` chunks to keep initial frontend startup lean and under the bundle budget.
+
 ## [0.8.0] - 2026-12-08
 
 ### Added

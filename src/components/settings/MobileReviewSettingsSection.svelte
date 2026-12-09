@@ -120,14 +120,14 @@
       {/if}
       <div class="mobile-info">
         <div class="mobile-badges">
-          <span class="due-badge">
+          <span class="chip mono-num">
             <Icon name="calendar-clock" size={12} />
             {t("settings.mobile.due", { count: status.dueCount })}
           </span>
         </div>
         <div class="url-row">
           <code class="lan-url">{status.url}</code>
-          <button type="button" class="btn btn-sm" onclick={copyLink}>
+          <button type="button" class="btn btn-sm" class:copied-btn={copied} onclick={copyLink}>
             <Icon name={copied ? "check" : "share"} size={13} />
             {copied ? t("settings.mobile.copied") : t("settings.mobile.copy")}
           </button>
@@ -154,21 +154,21 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 3px 9px;
-    border-radius: 999px;
+    padding: 3px 8px;
+    border-radius: var(--radius-xs);
     background: var(--sunken);
-    color: var(--muted);
-    font-size: var(--fs-xs);
+    color: var(--muted-strong);
+    font-size: var(--fs-2xs);
     font-weight: 500;
     white-space: nowrap;
   }
   .state-badge.on {
-    background: var(--leaf-soft);
-    color: var(--leaf);
+    background: var(--ok-soft);
+    color: var(--ok);
   }
   .dot {
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     background: currentColor;
   }
@@ -176,22 +176,21 @@
   .mobile-panel {
     display: flex;
     align-items: center;
-    gap: 20px;
-    padding: 20px 24px;
+    gap: 18px;
+    padding: 16px 0;
     flex-wrap: wrap;
   }
   .qr-frame {
     flex: none;
-    padding: 10px;
+    padding: 8px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: #ffffff;
-    box-shadow: var(--shadow-sm);
   }
   .qr-frame :global(svg) {
     display: block;
-    width: 140px;
-    height: 140px;
+    width: 132px;
+    height: 132px;
   }
 
   .mobile-info {
@@ -206,17 +205,6 @@
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-  }
-  .due-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 2px 9px;
-    border-radius: 999px;
-    background: var(--leaf-soft);
-    color: var(--leaf);
-    font-size: var(--fs-xs);
-    font-weight: 500;
   }
   .url-row {
     display: flex;
@@ -238,13 +226,19 @@
     overflow-wrap: anywhere;
     user-select: all;
   }
+  .copied-btn {
+    background: var(--ok-soft);
+    border-color: var(--ok-border);
+    color: var(--ok);
+  }
   .scan-hint {
     font-size: var(--fs-xs);
     color: var(--muted);
+    line-height: 1.45;
   }
   .mobile-error {
-    padding: 14px 24px;
-    font-size: var(--fs-sm);
+    padding: 12px 0;
+    font-size: var(--fs-xs);
     color: var(--danger);
     overflow-wrap: anywhere;
   }

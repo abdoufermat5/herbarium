@@ -1,149 +1,164 @@
 /* ============================================================
-   Herbarium — design tokens & shared primitives
-   Warm monochrome paper, ink accents, washed-out pastels for meaning.
-   Light + dark (data-theme on <html>).
+   Herbarium — Swiss / Linear Monochrome Design System
+   Pure Neutral Carbon Dark · Pure Architectural White Light
+   Flat Muted Cobalt Accent · Hairline Structure · Zero Glows
    ============================================================ */
 
 :root {
-  /* Label palette for folders and tags (ink + wash), see appearance.rs */
-  --c-sage: #3f6b43; --c-sage-soft: #e7efe5;
-  --c-sky: #2a6390; --c-sky-soft: #e2edf6;
-  --c-plum: #74498a; --c-plum-soft: #efe6f3;
-  --c-rose: #9c3f55; --c-rose-soft: #f7e5ea;
-  --c-amber: #8a5b00; --c-amber-soft: #f6ecd6;
-  --c-clay: #93512f; --c-clay-soft: #f4e6dd;
-  --c-teal: #1f6e67; --c-teal-soft: #ddefec;
-  --c-slate: #4f5965; --c-slate-soft: #e9ecef;
+  /* ---- Semantic Label Palette (persisted keys: sage..slate) ---- */
+  --c-sage: #2b7a57;    --c-sage-soft: rgba(43, 122, 87, 0.09);
+  --c-sky: #2f5ab5;     --c-sky-soft: rgba(47, 90, 181, 0.09);
+  --c-plum: #6d47a8;    --c-plum-soft: rgba(109, 71, 168, 0.09);
+  --c-rose: #b03a5b;    --c-rose-soft: rgba(176, 58, 91, 0.09);
+  --c-amber: #9c6514;   --c-amber-soft: rgba(156, 101, 20, 0.1);
+  --c-clay: #a44d2a;    --c-clay-soft: rgba(164, 77, 42, 0.09);
+  --c-teal: #1d7378;    --c-teal-soft: rgba(29, 115, 120, 0.09);
+  --c-slate: #52525b;   --c-slate-soft: rgba(82, 82, 91, 0.09);
 
   color-scheme: light;
 
-  /* Surfaces — warm bone canvas, white cards */
-  --bg: #faf9f6;
+  /* ---- Pure Architectural Light Surfaces (zero warm cream, zero navy) ---- */
+  --bg: #ffffff;
+  --bg-shell: #f7f7f8;
+  --raised: #f7f7f8;
   --surface: #ffffff;
-  --raised: #f4f3ef;
-  --sunken: #eceae4;
+  --surface-hover: #f3f3f5;
+  --surface-active: #ececef;
+  --sunken: #f1f1f3;
+  --overlay: rgba(255, 255, 255, 0.96);
 
-  /* Lines */
-  --border: #e6e4de;
-  --border-strong: #d8d5cd;
-  --border-hover: #c2bfb6;
-  /* Form-field edges need ≥3:1 against the surface (WCAG 1.4.11) */
-  --border-input: #a6a39a;
-  --border-input-hover: #7c7972;
-  --placeholder: #6b6a68;
-  --scroll-thumb: #dddcd8;
-  --scroll-thumb-hover: #c4c3be;
-  --scroll-thumb-active: #a9a8a3;
+  /* ---- Razor-Sharp Hairlines ---- */
+  --border: #e6e6e9;
+  --border-subtle: #efefef;
+  --border-strong: #d4d4d8;
+  --border-hover: #b8b8bf;
+  /* Form controls >= 3:1 contrast against surface (WCAG 1.4.11) */
+  --border-input: #b4b4bc;
+  --border-input-hover: #7e7e88;
+  --highlight-top: none;
+
+  /* ---- Scrollbars & Scrims ---- */
+  --placeholder: #8a8a94;
+  --scroll-thumb: #d4d4d8;
+  --scroll-thumb-hover: #b4b4bc;
+  --scroll-thumb-active: #8e8e98;
   --scroll-track: transparent;
-  --scroll-track-hover: rgba(0, 0, 0, 0.03);
-  --scrim: rgba(25, 25, 24, 0.18);
-  --selection: #e1f3fe;
-  /* Ambient warm light spot behind page headers */
-  --glow: rgba(214, 196, 160, 0.1);
+  --scroll-track-hover: rgba(0, 0, 0, 0.02);
+  --scrim: rgba(0, 0, 0, 0.36);
+  --selection: rgba(52, 84, 184, 0.14);
+  --glow: transparent;
+  --dot-grid-color: transparent;
 
-  /* Ink — never pure black */
-  --text: #2f3437;
-  --text-soft: #50555a;
-  --muted: #6b6a68;
+  /* ---- Crisp Achromatic Ink ---- */
+  --text: #111113;
+  --text-soft: #43434a;
+  --muted: #6e6e77;
+  --muted-strong: #52525a;
 
-  /* Accent — ink, not color. Color is reserved for meaning. */
-  --accent: #2f3437;
-  --accent-fill: #111111;
-  --accent-fill-hover: #333333;
+  /* ---- Flat Muted Cobalt Accent (strictly surgical, ZERO glow) ---- */
+  --accent: #3454b8;
+  --accent-fill: #3454b8;
+  --accent-fill-hover: #29459e;
   --on-accent: #ffffff;
-  --accent-strong: #111111;
-  --accent-soft: #eceae4;
-  --accent-ring: rgba(47, 52, 55, 0.16);
-  --focus-ring: rgba(47, 52, 55, 0.52);
+  --accent-strong: #274299;
+  --accent-soft: rgba(52, 84, 184, 0.08);
+  --accent-soft-hover: rgba(52, 84, 184, 0.13);
+  --accent-border: rgba(52, 84, 184, 0.28);
+  --accent-ring: rgba(52, 84, 184, 0.18);
+  --focus-ring: rgba(52, 84, 184, 0.55);
 
-  /* Botanical spot color — page thumbnails and the brand mark only */
-  --leaf: #346538;
-  --leaf-soft: #edf3ec;
-  /* The logo (src/lib/Logo.svelte), as docs/brand/icon-light.svg */
-  --logo-bg-top: #fbf7ee;
-  --logo-bg-bottom: #ebe2cc;
-  --logo-leaf-light: #3f7d44;
-  --logo-leaf-deep: #28572d;
-  --logo-vein: #fbf7ee;
-  --logo-chevron: #28572d;
-  --logo-edge: rgba(52, 101, 56, 0.16);
+  /* Legacy alias kept neutral/muted-cobalt */
+  --leaf: #3454b8;
+  --leaf-soft: rgba(52, 84, 184, 0.08);
 
-  /* Saved pages bring their own styles and expect a white canvas in both themes */
+  /* ---- Brand Mark Tokens (src/lib/Logo.svelte) ---- */
+  --logo-bg: #111113;
+  --logo-frame: rgba(0, 0, 0, 0.12);
+  --logo-ink: #ffffff;
+  --logo-ink-muted: #8a8a94;
+  --logo-accent: #7a98e8;
+
+  /* Saved HTML pages expect white canvas unless dark-adapted */
   --page-canvas: #ffffff;
 
-  /* Status — muted pastels */
-  --danger: #9f2f2d;
-  --danger-fill: #9f2f2d;
+  /* ---- Restrained Semantic Status ---- */
+  --danger: #c62828;
+  --danger-fill: #c62828;
   --on-danger: #ffffff;
-  --danger-soft: #fdebec;
-  --danger-border: #f3cfd1;
-  --danger-ring: rgba(159, 47, 45, 0.14);
-  --warn: #956400;
-  --warn-soft: #fbf3db;
-  --warn-border: #efe0b0;
-  --ok: #346538;
-  --ok-soft: #edf3ec;
-  --info: #1f6c9f;
-  --info-soft: #e1f3fe;
+  --danger-soft: rgba(198, 40, 40, 0.08);
+  --danger-border: rgba(198, 40, 40, 0.24);
+  --danger-ring: rgba(198, 40, 40, 0.16);
 
-  /* Shape — crisp */
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius: 8px;
-  --radius-lg: 12px;
+  --warn: #a16207;
+  --warn-soft: rgba(161, 98, 7, 0.09);
+  --warn-border: rgba(161, 98, 7, 0.24);
 
-  /* Elevation — warm-tinted tactile depth */
-  --shadow-sm: 0 1px 2px rgba(25, 24, 22, 0.05);
-  --shadow: 0 2px 8px rgba(25, 24, 22, 0.07), 0 1px 2px rgba(25, 24, 22, 0.04);
-  --shadow-lg: 0 12px 32px rgba(25, 24, 22, 0.11), 0 2px 6px rgba(25, 24, 22, 0.05);
+  --ok: #257350;
+  --ok-soft: rgba(37, 115, 80, 0.09);
+  --ok-border: rgba(37, 115, 80, 0.24);
 
-  /* Type */
-  --font: "Geist Variable", "Geist", "SF Pro Display", "Helvetica Neue", ui-sans-serif, sans-serif;
-  --font-display: "Newsreader Variable", "Newsreader", "Iowan Old Style", Georgia, serif;
-  --mono: "Geist Mono Variable", "Geist Mono", "SF Mono", ui-monospace, "JetBrains Mono", monospace;
-  /* Per-style variation axes, wired onto body / .display / mono below. */
+  --info: #3454b8;
+  --info-soft: rgba(52, 84, 184, 0.08);
+
+  /* ---- Crisp Tight Swiss Geometry ---- */
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+
+  /* ---- Flat / Minimal Elevation (ZERO colored glows) ---- */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow: 0 4px 12px rgba(0, 0, 0, 0.07), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.05);
+  --shadow-accent: none;
+
+  /* ---- Pure Geist Swiss Typography ---- */
+  --font: "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
+  --font-display: "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, ui-sans-serif, sans-serif;
+  --mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", monospace;
   --font-ui-settings: normal;
   --font-display-settings: normal;
   --font-mono-settings: normal;
-  --display-tracking: -0.02em;
-  --display-weight: 500;
-  --display-leading: 1.1;
-  /* Multiplier for display faces with a small x-height (Caveat, Special Elite). */
+  --display-tracking: -0.025em;
+  --display-weight: 560;
+  --display-leading: 1.15;
   --display-size-adjust: 1;
-  /* One control for every text size; see Settings → Appearance. */
+
   --fs-scale: 1;
   --fs-2xs: calc(11px * var(--fs-scale));
   --fs-xs: calc(12px * var(--fs-scale));
   --fs-sm: calc(13px * var(--fs-scale));
-  --fs-base: calc(14px * var(--fs-scale));
+  --fs-base: calc(13.5px * var(--fs-scale));
   --fs-md: calc(15px * var(--fs-scale));
-  --fs-lg: calc(19px * var(--fs-scale));
-  --fs-xl: calc(22px * var(--fs-scale));
+  --fs-lg: calc(17px * var(--fs-scale));
+  --fs-xl: calc(20px * var(--fs-scale));
   --fs-2xl: calc(24px * var(--fs-scale));
-  --fs-3xl: calc(30px * var(--fs-scale));
-  --fs-4xl: calc(40px * var(--fs-scale));
-  --fs-5xl: calc(52px * var(--fs-scale));
+  --fs-3xl: calc(28px * var(--fs-scale));
+  --fs-4xl: calc(34px * var(--fs-scale));
+  --fs-5xl: calc(44px * var(--fs-scale));
 
-  /* Motion — quiet */
+  /* ---- Crisp Restrained Motion ---- */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --t-fast: 140ms;
-  --t-med: 200ms;
-  --t-slow: 600ms;
-  --t-enter: 320ms;
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  /* Soft overshoot spring (~8%), for discrete user actions only */
-  --ease-spring: linear(
-    0, 0.333, 0.624, 0.841, 0.981, 1.057, 1.085, 1.084, 1.069, 1.048, 1.029, 1.014,
-    1.004, 0.998, 0.995, 0.995, 0.995, 0.997, 0.998, 0.999, 1
-  );
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --t-instant: 80ms;
+  --t-fast: 120ms;
+  --t-med: 180ms;
+  --t-enter: 220ms;
+  --t-slow: 360ms;
 
-  /* Layout */
-  --sidebar-w: 248px;
+  /* ---- Layout Dimensions ---- */
+  --sidebar-w: 244px;
   --inspector-w: 320px;
-  --topbar-h: 54px;
-  --content-w: 1080px;
+  --topbar-h: 44px;
+  --titlebar-h: 36px;
+  --content-w: 1040px;
 
-  /* Stacking */
+  /* ---- Stacking ---- */
+  --z-sticky: 10;
+  --z-panel: 20;
   --z-modal: 40;
   --z-palette: 50;
   --z-popover: 60;
@@ -151,52 +166,47 @@
   --z-toast: 80;
 }
 
-/* ============ Type styles ============ */
-
-/* Chosen in Settings → Appearance. `:root[data-type]` follows the document;
-   the bare `[data-type]` lets each specimen card show its own style while the
-   rest of the app keeps another. Every block sets all the type variables:
-   custom properties inherit, so a card inside another style must reset them. */
+/* ============ Type styles (Settings -> Appearance) ============ */
 
 :root[data-type="herbarium"],
 [data-type="herbarium"] {
-  --font: "Geist Variable", "Geist", "SF Pro Display", "Helvetica Neue", ui-sans-serif, sans-serif;
-  --font-display: "Newsreader Variable", "Newsreader", "Iowan Old Style", Georgia, serif;
-  --mono: "Geist Mono Variable", "Geist Mono", "SF Mono", ui-monospace, "JetBrains Mono", monospace;
+  --font: "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, ui-sans-serif, sans-serif;
+  --font-display: "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, ui-sans-serif, sans-serif;
+  --mono: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
   --font-ui-settings: normal;
   --font-display-settings: normal;
   --font-mono-settings: normal;
-  --display-tracking: -0.02em;
-  --display-weight: 500;
-  --display-leading: 1.1;
+  --display-tracking: -0.025em;
+  --display-weight: 560;
+  --display-leading: 1.15;
   --display-size-adjust: 1;
 }
 
 :root[data-type="storybook"],
 [data-type="storybook"] {
   --font: "Nunito Variable", "Nunito", "Avenir Next", ui-sans-serif, sans-serif;
-  --font-display: "Fraunces Variable", "Fraunces", "Iowan Old Style", Georgia, serif;
-  --mono: "Geist Mono Variable", "Geist Mono", "SF Mono", ui-monospace, monospace;
+  --font-display: "Fraunces Variable", "Fraunces", Georgia, serif;
+  --mono: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
   --font-ui-settings: normal;
   --font-display-settings: 'SOFT' 100, 'WONK' 1;
   --font-mono-settings: normal;
   --display-tracking: -0.02em;
   --display-weight: 500;
-  --display-leading: 1.1;
+  --display-leading: 1.12;
   --display-size-adjust: 1;
 }
 
 :root[data-type="fieldnotes"],
 [data-type="fieldnotes"] {
-  --font: "Shantell Sans Variable", "Shantell Sans", "Comic Sans MS", ui-sans-serif, sans-serif;
-  --font-display: "Caveat Variable", "Caveat", "Bradley Hand", cursive;
+  --font: "Shantell Sans Variable", "Shantell Sans", ui-sans-serif, sans-serif;
+  --font-display: "Caveat Variable", "Caveat", cursive;
   --mono: "Victor Mono Variable", "Victor Mono", ui-monospace, monospace;
   --font-ui-settings: 'INFM' 60;
   --font-display-settings: normal;
   --font-mono-settings: normal;
   --display-tracking: 0;
   --display-weight: 500;
-  --display-leading: 1.1;
+  --display-leading: 1.12;
   --display-size-adjust: 1.2;
 }
 
@@ -209,8 +219,8 @@
   --font-display-settings: 'CASL' 1;
   --font-mono-settings: 'MONO' 1, 'CASL' 0.5;
   --display-tracking: -0.02em;
-  --display-weight: 750;
-  --display-leading: 1.1;
+  --display-weight: 700;
+  --display-leading: 1.12;
   --display-size-adjust: 1;
 }
 
@@ -223,7 +233,7 @@
   --font-display-settings: normal;
   --font-mono-settings: normal;
   --display-tracking: -0.03em;
-  --display-weight: 800;
+  --display-weight: 750;
   --display-leading: 1.1;
   --display-size-adjust: 1;
 }
@@ -238,41 +248,41 @@
   --font-mono-settings: normal;
   --display-tracking: -0.02em;
   --display-weight: 500;
-  --display-leading: 1.1;
+  --display-leading: 1.12;
   --display-size-adjust: 1;
 }
 
 :root[data-type="typewriter"],
 [data-type="typewriter"] {
   --font: "Courier Prime", "Courier New", ui-monospace, monospace;
-  --font-display: "Special Elite", "Courier Prime", "Courier New", monospace;
+  --font-display: "Special Elite", "Courier Prime", monospace;
   --mono: "Courier Prime", "Courier New", ui-monospace, monospace;
   --font-ui-settings: normal;
   --font-display-settings: normal;
   --font-mono-settings: normal;
   --display-tracking: 0;
   --display-weight: 400;
-  --display-leading: 1.1;
+  --display-leading: 1.12;
   --display-size-adjust: 1.08;
 }
 
 :root[data-type="arcade"],
 [data-type="arcade"] {
   --font: "Space Grotesk Variable", "Space Grotesk", ui-sans-serif, sans-serif;
-  --font-display: "Pixelify Sans Variable", "Pixelify Sans", "Courier New", monospace;
+  --font-display: "Pixelify Sans Variable", "Pixelify Sans", monospace;
   --mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
   --font-ui-settings: normal;
   --font-display-settings: normal;
   --font-mono-settings: normal;
   --display-tracking: 0;
   --display-weight: 500;
-  --display-leading: 1.1;
+  --display-leading: 1.12;
   --display-size-adjust: 1;
 }
 
 :root[data-type="playground"],
 [data-type="playground"] {
-  --font: "Playpen Sans Variable", "Playpen Sans", "Comic Sans MS", ui-sans-serif, sans-serif;
+  --font: "Playpen Sans Variable", "Playpen Sans", ui-sans-serif, sans-serif;
   --font-display: "Baloo 2 Variable", "Baloo 2", ui-rounded, ui-sans-serif, sans-serif;
   --mono: "Victor Mono Variable", "Victor Mono", ui-monospace, monospace;
   --font-ui-settings: normal;
@@ -280,7 +290,7 @@
   --font-mono-settings: normal;
   --display-tracking: -0.02em;
   --display-weight: 700;
-  --display-leading: 1.1;
+  --display-leading: 1.12;
   --display-size-adjust: 1;
 }
 
@@ -292,91 +302,110 @@
   --font-ui-settings: normal;
   --font-display-settings: normal;
   --font-mono-settings: normal;
-  --display-tracking: -0.01em;
+  --display-tracking: -0.015em;
   --display-weight: 700;
-  --display-leading: 1.1;
+  --display-leading: 1.12;
   --display-size-adjust: 1;
 }
 
-/* ============ Dark theme ============ */
+/* ============ Pure Neutral Carbon Dark Theme (ZERO blue tint!) ============ */
 
 :root[data-theme="dark"] {
-  --c-sage: #9cc79f; --c-sage-soft: #24302a;
-  --c-sky: #8fbfe6; --c-sky-soft: #1f2c37;
-  --c-plum: #c9a6d9; --c-plum-soft: #2d2433;
-  --c-rose: #e7a0b1; --c-rose-soft: #35232a;
-  --c-amber: #e3bd6e; --c-amber-soft: #33291a;
-  --c-clay: #e0a585; --c-clay-soft: #33261f;
-  --c-teal: #86cfc6; --c-teal-soft: #1c302e;
-  --c-slate: #b5bec8; --c-slate-soft: #2a2e33;
+  --c-sage: #63b58c;    --c-sage-soft: rgba(99, 181, 140, 0.11);
+  --c-sky: #7ea3e6;     --c-sky-soft: rgba(126, 163, 230, 0.11);
+  --c-plum: #b191dc;    --c-plum-soft: rgba(177, 145, 220, 0.11);
+  --c-rose: #d97c93;    --c-rose-soft: rgba(217, 124, 147, 0.11);
+  --c-amber: #d4a34a;   --c-amber-soft: rgba(212, 163, 74, 0.12);
+  --c-clay: #d48966;    --c-clay-soft: rgba(212, 137, 102, 0.11);
+  --c-teal: #5db8b8;    --c-teal-soft: rgba(93, 184, 184, 0.11);
+  --c-slate: #9898a2;   --c-slate-soft: rgba(152, 152, 162, 0.11);
 
   color-scheme: dark;
 
-  --bg: #151514;
-  --raised: #1b1b19;
-  --surface: #232321;
-  --sunken: #2c2c29;
+  /* True achromatic neutral carbon (Linear / Swiss dark) */
+  --bg: #0c0c0d;
+  --bg-shell: #101012;
+  --raised: #111113;
+  --surface: #161618;
+  --surface-hover: #1c1c1f;
+  --surface-active: #222226;
+  --sunken: #19191c;
+  --overlay: rgba(20, 20, 22, 0.96);
 
-  --border: #2d2d2a;
-  --border-strong: #3d3d39;
-  --border-hover: #52524d;
-  --border-input: #5e5d58;
-  --border-input-hover: #7c7b75;
-  --placeholder: #9b9a97;
-  --scroll-thumb: #3a3a38;
-  --scroll-thumb-hover: #4f4f4c;
-  --scroll-thumb-active: #66655f;
+  /* Ultra-clean neutral hairlines */
+  --border: rgba(255, 255, 255, 0.08);
+  --border-subtle: rgba(255, 255, 255, 0.05);
+  --border-strong: rgba(255, 255, 255, 0.13);
+  --border-hover: rgba(255, 255, 255, 0.22);
+  --border-input: rgba(255, 255, 255, 0.16);
+  --border-input-hover: rgba(255, 255, 255, 0.28);
+  --highlight-top: none;
+
+  --placeholder: #686870;
+  --scroll-thumb: #2b2b30;
+  --scroll-thumb-hover: #3d3d44;
+  --scroll-thumb-active: #52525b;
   --scroll-track: transparent;
-  --scroll-track-hover: rgba(255, 255, 255, 0.03);
-  --scrim: rgba(0, 0, 0, 0.45);
-  --selection: #1e3a50;
-  --glow: rgba(255, 244, 222, 0.025);
+  --scroll-track-hover: rgba(255, 255, 255, 0.02);
+  --scrim: rgba(0, 0, 0, 0.62);
+  --selection: rgba(114, 146, 224, 0.24);
+  --glow: transparent;
+  --dot-grid-color: transparent;
 
-  --text: #e6e5e3;
-  --text-soft: #c4c3c0;
-  --muted: #9b9a97;
+  /* Pure neutral typography ink */
+  --text: #ededef;
+  --text-soft: #b4b4bc;
+  --muted: #787882;
+  --muted-strong: #9c9ca6;
 
-  --accent: #e6e5e3;
-  --accent-fill: #ededec;
-  --accent-fill-hover: #d6d5d2;
-  --on-accent: #151514;
-  --accent-strong: #f5f5f4;
-  --accent-soft: #2c2c29;
-  --accent-ring: rgba(230, 229, 227, 0.22);
-  --focus-ring: rgba(230, 229, 227, 0.58);
+  /* Flat Muted Cobalt / Ice Blue Accent (ZERO glow, strictly minimal) */
+  --accent: #7292e0;
+  --accent-fill: #4f6ec7;
+  --accent-fill-hover: #5c7bd1;
+  --on-accent: #ffffff;
+  --accent-strong: #92aee8;
+  --accent-soft: rgba(114, 146, 224, 0.11);
+  --accent-soft-hover: rgba(114, 146, 224, 0.17);
+  --accent-border: rgba(114, 146, 224, 0.28);
+  --accent-ring: rgba(114, 146, 224, 0.22);
+  --focus-ring: rgba(114, 146, 224, 0.58);
 
-  --leaf: #8cbf91;
-  --leaf-soft: #233025;
-  /* As docs/brand/icon-dark.svg */
-  --logo-bg-top: #2a4d33;
-  --logo-bg-bottom: #11201a;
-  --logo-leaf-light: #43984d;
-  --logo-leaf-deep: #2a6b34;
-  --logo-vein: #f4edd8;
-  --logo-chevron: #f4edd8;
-  --logo-edge: transparent;
+  --leaf: #7292e0;
+  --leaf-soft: rgba(114, 146, 224, 0.11);
 
-  --danger: #e8837b;
-  --danger-fill: #b5443c;
+  --logo-bg: #18181b;
+  --logo-frame: rgba(255, 255, 255, 0.14);
+  --logo-ink: #ededef;
+  --logo-ink-muted: #6e6e77;
+  --logo-accent: #7292e0;
+
+  /* Restrained semantic status */
+  --danger: #e06c6c;
+  --danger-fill: #c63f3f;
   --on-danger: #ffffff;
-  --danger-soft: #3a2422;
-  --danger-border: #5a332f;
-  --danger-ring: rgba(232, 131, 123, 0.2);
-  --warn: #d9a94a;
-  --warn-soft: #382f1a;
-  --warn-border: #574722;
-  --ok: #8cbf91;
-  --ok-soft: #233025;
-  --info: #7ab8e3;
-  --info-soft: #1e2e3a;
+  --danger-soft: rgba(224, 108, 108, 0.11);
+  --danger-border: rgba(224, 108, 108, 0.26);
+  --danger-ring: rgba(224, 108, 108, 0.2);
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
-  --shadow: 0 4px 12px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.24);
-  --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.52), 0 2px 8px rgba(0, 0, 0, 0.32);
+  --warn: #d4a34a;
+  --warn-soft: rgba(212, 163, 74, 0.11);
+  --warn-border: rgba(212, 163, 74, 0.25);
+
+  --ok: #63b58c;
+  --ok-soft: rgba(99, 181, 140, 0.11);
+  --ok-border: rgba(99, 181, 140, 0.25);
+
+  --info: #7ea3e6;
+  --info-soft: rgba(126, 163, 230, 0.11);
+
+  /* Crisp neutral shadows only (ZERO colored shadow blooms) */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow: 0 6px 18px rgba(0, 0, 0, 0.42), 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.6), 0 4px 12px rgba(0, 0, 0, 0.36);
+  --shadow-accent: none;
 }
 
-
-/* ============ Reset ============ */
+/* ============ Base Reset ============ */
 
 *,
 *::before,
@@ -398,8 +427,9 @@ body {
   font-variation-settings: var(--font-ui-settings);
   font-size-adjust: from-font;
   font-size: var(--fs-base);
-  line-height: 1.6;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   overflow: hidden;
 }
@@ -425,17 +455,6 @@ button:disabled {
   cursor: default;
 }
 
-/* Press feedback. Uses the independent `scale` property so it composes with
-   any `transform` a component already sets. */
-button {
-  transition: scale var(--t-fast) var(--ease-out);
-}
-
-/* `:where` keeps the specificity at one element + one pseudo-class, so any component can opt out. */
-button:active:where(:not(:disabled):not([role="menuitem"]):not([role="option"]):not([role="treeitem"])) {
-  scale: 0.98;
-}
-
 input,
 textarea {
   font: inherit;
@@ -456,7 +475,8 @@ svg {
   opacity: 1;
 }
 
-/* Slim, unobtrusive scrollbars for a native-desktop feel */
+/* ============ Scrollbars ============ */
+
 :root {
   scrollbar-color: var(--scroll-thumb) transparent;
 }
@@ -475,8 +495,8 @@ textarea,
 }
 
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -489,9 +509,9 @@ textarea,
 
 ::-webkit-scrollbar-thumb {
   background-color: var(--scroll-thumb);
-  border: 3px solid transparent;
+  border: 2px solid transparent;
   background-clip: padding-box;
-  border-radius: 10px;
+  border-radius: 999px;
   min-height: 32px;
   min-width: 32px;
 }
@@ -508,16 +528,11 @@ textarea,
   background: transparent;
 }
 
-/* Keyboard focus is always visible; pointer clicks stay clean */
-:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
+/* ============ Focus & Reduced Motion ============ */
 
-@supports not (transition-timing-function: linear(0, 1)) {
-  :root {
-    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  }
+:focus-visible {
+  outline: 1.5px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -533,9 +548,8 @@ textarea,
   }
 }
 
-/* ============ Typography ============ */
+/* ============ Typography Primitives ============ */
 
-/* Mono text reads the style's mono voices (Recursive's MONO axis, for one). */
 code,
 kbd,
 pre,
@@ -544,14 +558,11 @@ samp {
   font-variation-settings: var(--font-mono-settings);
 }
 
-/* Editorial serif for page-level headings */
 .display {
   font-family: var(--font-display);
   font-variation-settings: var(--font-display-settings);
   font-weight: var(--display-weight);
   font-optical-sizing: auto;
-  /* x-height normalization is for UI text; display faces keep their own
-     proportions, then --display-size-adjust lifts the small ones. */
   font-size-adjust: none;
   font-size: calc(1em * var(--display-size-adjust));
   letter-spacing: var(--display-tracking);
@@ -559,15 +570,19 @@ samp {
   color: var(--text);
 }
 
-/* Small uppercase section label */
 .eyebrow {
   font-size: var(--fs-2xs);
   font-weight: 500;
   font-variation-settings: var(--font-ui-settings);
-  line-height: 1.4;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  line-height: 1.3;
+  letter-spacing: 0.03em;
   color: var(--muted);
+}
+
+.mono-num {
+  font-family: var(--mono);
+  font-variation-settings: var(--font-mono-settings);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ============ Utilities ============ */
@@ -594,13 +609,18 @@ samp {
   color: var(--muted);
 }
 
+/* Intentionally flat — no AI dot-matrix clutter */
+.dot-grid {
+  background-image: none;
+}
+
 .spinner {
   width: 13px;
   height: 13px;
   border: 1.5px solid currentColor;
   border-right-color: transparent;
   border-radius: 50%;
-  animation: spin 700ms linear infinite;
+  animation: spin 680ms linear infinite;
   flex: none;
 }
 
@@ -610,55 +630,106 @@ samp {
   }
 }
 
-/* A physical keycap: raised face, thicker bottom edge. */
+/* Understated flat keycap */
 .kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
   border: 1px solid var(--border-strong);
-  border-bottom-width: 2px;
-  border-radius: 4px;
-  background: var(--raised);
-  color: var(--text-soft);
+  border-radius: var(--radius-xs);
+  background: var(--sunken);
+  color: var(--muted);
   font-family: var(--mono);
   font-variation-settings: var(--font-mono-settings);
-  font-size: var(--fs-2xs);
+  font-size: 10px;
+  font-weight: 500;
   line-height: 1;
 }
 
-/* Scroll-entry reveal, driven by the `reveal` action (src/lib/reveal.ts). */
 .reveal:not(.revealed) {
   opacity: 0;
 }
 
 .reveal.revealed {
-  animation: reveal-in var(--t-slow) var(--ease-out) backwards;
+  animation: reveal-in var(--t-enter) var(--ease-out) backwards;
 }
 
 @keyframes reveal-in {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(4px);
   }
 }
 
-/* ============ Buttons ============ */
+/* ============ Shared Layout Shell Primitives ============ */
+
+.view-shell {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.view-bar {
+  flex: none;
+  min-height: var(--topbar-h);
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  z-index: var(--z-sticky);
+}
+
+.view-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.view-container {
+  width: 100%;
+  max-width: var(--content-w);
+  margin: 0 auto;
+  padding: 28px 32px 56px;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.section-head h2,
+.section-head h3 {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+}
+
+/* ============ Buttons (Flat, Tactile, Zero Neon Glow) ============ */
 
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 32px;
-  padding: 0 12px;
+  min-height: 30px;
+  padding: 0 11px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
-  box-shadow: var(--shadow-sm);
   font-size: var(--fs-sm);
   font-weight: 500;
   line-height: 1.2;
@@ -666,25 +737,20 @@ samp {
   transition:
     background var(--t-fast) var(--ease-out),
     border-color var(--t-fast) var(--ease-out),
-    color var(--t-fast) var(--ease-out),
-    box-shadow var(--t-fast) var(--ease-out),
-    transform var(--t-fast) var(--ease-out),
-    scale var(--t-fast) var(--ease-out);
+    color var(--t-fast) var(--ease-out);
 }
 
 .btn:hover:not(:disabled) {
-  background: var(--raised);
+  background: var(--surface-hover);
   border-color: var(--border-hover);
 }
 
 .btn:active:not(:disabled) {
-  transform: translateY(0.5px);
-  box-shadow: none;
-  scale: 0.985;
+  background: var(--surface-active);
 }
 
 .btn:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
 }
 
 .btn-primary {
@@ -700,19 +766,26 @@ samp {
 
 .btn-primary .kbd {
   background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.26);
   color: var(--on-accent);
 }
 
-:root[data-theme="dark"] .btn-primary .kbd {
-  background: rgba(0, 0, 0, 0.14);
-  border-color: rgba(0, 0, 0, 0.26);
-  color: var(--on-accent);
+/* Subtle secondary action: neutral monochrome, NEVER loud blue border */
+.btn-subtle {
+  background: var(--sunken);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.btn-subtle:hover:not(:disabled) {
+  background: var(--surface-active);
+  border-color: var(--border-strong);
 }
 
 .btn-danger {
   color: var(--danger);
-  border-color: var(--danger-border);
+  border-color: var(--border-strong);
+  background: var(--surface);
 }
 
 .btn-danger:hover:not(:disabled) {
@@ -723,26 +796,24 @@ samp {
 .btn-ghost {
   background: transparent;
   border-color: transparent;
-  box-shadow: none;
-  color: var(--muted);
+  color: var(--muted-strong);
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background: var(--sunken);
-  border-color: transparent;
+  background: var(--surface-hover);
   color: var(--text);
 }
 
 .btn-sm {
-  min-height: 28px;
-  padding: 0 10px;
-  font-size: var(--fs-sm);
+  min-height: 26px;
+  padding: 0 9px;
+  font-size: var(--fs-xs);
   gap: 5px;
 }
 
 .btn-xs {
-  min-height: 24px;
-  padding: 2px 7px;
+  min-height: 22px;
+  padding: 2px 6px;
   font-family: var(--mono);
   font-variation-settings: var(--font-mono-settings);
   font-size: var(--fs-2xs);
@@ -751,25 +822,25 @@ samp {
 }
 
 .btn-icon {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   padding: 0;
 }
 
 .btn-icon.btn-sm {
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
 }
 
-/* ============ Segmented control ============ */
+/* ============ Segmented Control ============ */
 
 .seg {
   display: inline-flex;
   align-items: center;
-  min-height: 32px;
+  min-height: 28px;
   padding: 2px;
-  gap: 2px;
+  gap: 1px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--raised);
@@ -779,10 +850,13 @@ samp {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 26px;
+  min-width: 26px;
+  height: 22px;
+  padding: 0 7px;
   border-radius: var(--radius-xs);
   color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
   transition:
     background var(--t-fast) var(--ease-out),
     color var(--t-fast) var(--ease-out);
@@ -793,51 +867,49 @@ samp {
 }
 
 .seg-btn.active {
-  background: var(--surface);
-  color: var(--accent-strong);
-  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border-strong);
+  background: var(--surface-active);
+  color: var(--text);
 }
 
-/* ============ Tags & badges ============ */
+:root:not([data-theme="dark"]) .seg-btn.active {
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
 
-/* Small uppercase pill on a washed-out pastel */
+/* ============ Chips, Tags & Badges ============ */
+
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 1px 8px;
-  border-radius: 9999px;
-  background: var(--info-soft);
-  color: var(--info);
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--sunken);
+  color: var(--text-soft);
   font-size: var(--fs-2xs);
   font-weight: 500;
-  line-height: 1.7;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  line-height: 1.5;
   white-space: nowrap;
 }
 
-/* A folder or tag with a colour from the label palette. */
 .chip[data-color] {
   background: var(--chip-wash);
   color: var(--chip-ink);
 }
-[data-color="sage"] { --chip-ink: var(--c-sage); --chip-wash: var(--c-sage-soft); }
-[data-color="sky"] { --chip-ink: var(--c-sky); --chip-wash: var(--c-sky-soft); }
-[data-color="plum"] { --chip-ink: var(--c-plum); --chip-wash: var(--c-plum-soft); }
-[data-color="rose"] { --chip-ink: var(--c-rose); --chip-wash: var(--c-rose-soft); }
+[data-color="sage"]  { --chip-ink: var(--c-sage);  --chip-wash: var(--c-sage-soft); }
+[data-color="sky"]   { --chip-ink: var(--c-sky);   --chip-wash: var(--c-sky-soft); }
+[data-color="plum"]  { --chip-ink: var(--c-plum);  --chip-wash: var(--c-plum-soft); }
+[data-color="rose"]  { --chip-ink: var(--c-rose);  --chip-wash: var(--c-rose-soft); }
 [data-color="amber"] { --chip-ink: var(--c-amber); --chip-wash: var(--c-amber-soft); }
-[data-color="clay"] { --chip-ink: var(--c-clay); --chip-wash: var(--c-clay-soft); }
-[data-color="teal"] { --chip-ink: var(--c-teal); --chip-wash: var(--c-teal-soft); }
+[data-color="clay"]  { --chip-ink: var(--c-clay);  --chip-wash: var(--c-clay-soft); }
+[data-color="teal"]  { --chip-ink: var(--c-teal);  --chip-wash: var(--c-teal-soft); }
 [data-color="slate"] { --chip-ink: var(--c-slate); --chip-wash: var(--c-slate-soft); }
 
 .chip-muted {
   background: var(--sunken);
   color: var(--muted);
-  /* Tags and dates read as words, not labels. */
-  text-transform: none;
-  letter-spacing: 0;
-  font-size: var(--fs-xs);
+  font-weight: 450;
+  font-size: var(--fs-2xs);
 }
 
 .chip-warn {
@@ -859,38 +931,89 @@ samp {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 20px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 9999px;
-  background: var(--warn-soft);
-  color: var(--warn);
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: var(--radius-xs);
+  background: var(--sunken);
+  color: var(--muted-strong);
   font-family: var(--mono);
   font-variation-settings: var(--font-mono-settings);
+  font-variant-numeric: tabular-nums;
   font-size: var(--fs-2xs);
   font-weight: 500;
 }
 
-/* ============ Cards ============ */
+.badge-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+/* ============ Flat Surfaces & Panels ============ */
 
 .card {
-  background: var(--surface);
+  background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 
-/* ============ Forms ============ */
+.panel {
+  background: var(--raised);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* ============ Modals ============ */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--scrim);
+  animation: modal-fade var(--t-fast) var(--ease-out);
+}
+
+.modal-card {
+  width: min(520px, 100%);
+  max-height: min(84vh, 720px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  animation: modal-pop var(--t-fast) var(--ease-out);
+}
+
+@keyframes modal-fade {
+  from { opacity: 0; }
+}
+
+@keyframes modal-pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.99);
+  }
+}
+
+/* ============ Forms & Inputs ============ */
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .field > label {
   font-size: var(--fs-xs);
   font-weight: 500;
-  color: var(--muted);
+  color: var(--muted-strong);
 }
 
 input[type="text"],
@@ -900,17 +1023,17 @@ input[type="url"],
 input[type="password"],
 textarea {
   width: 100%;
-  min-height: 34px;
-  padding: 6px 10px;
+  min-height: 32px;
+  padding: 5px 9px;
   line-height: 1.4;
   border: 1px solid var(--border-input);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--bg);
   color: var(--text);
+  font-size: var(--fs-sm);
   transition:
     border-color var(--t-fast) var(--ease-out),
-    box-shadow var(--t-fast) var(--ease-out),
-    background var(--t-fast) var(--ease-out);
+    box-shadow var(--t-fast) var(--ease-out);
 }
 
 input:hover:not(:disabled),
@@ -922,17 +1045,17 @@ input:focus,
 textarea:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-ring);
+  box-shadow: 0 0 0 2px var(--accent-ring);
 }
 
 textarea {
   resize: vertical;
   min-height: 64px;
-  padding: 8px 10px;
-  line-height: 1.6;
+  padding: 7px 9px;
+  line-height: 1.5;
 }
 
-/* ============ Dropdown System ============ */
+/* ============ Dropdown & Menu System ============ */
 
 .dropdown {
   position: relative;
@@ -941,10 +1064,10 @@ textarea {
 
 .dropdown-menu {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 4px);
   left: 0;
-  min-width: 168px;
-  max-height: 280px;
+  min-width: 180px;
+  max-height: 300px;
   overflow-y: auto;
   background: var(--surface);
   border: 1px solid var(--border-strong);
@@ -955,9 +1078,8 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  /* Grows out of the trigger: origin follows the side it opens from. */
   transform-origin: top left;
-  animation: menu-in var(--t-fast) var(--ease-out);
+  animation: menu-in var(--t-instant) var(--ease-out);
 }
 
 .dropdown-menu.align-right {
@@ -968,7 +1090,7 @@ textarea {
 
 .dropdown-menu.drop-up {
   top: auto;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + 4px);
   transform-origin: bottom left;
 }
 
@@ -976,12 +1098,10 @@ textarea {
   transform-origin: bottom right;
 }
 
-/* Shared by every popover: Select, DropdownMenu, ContextMenu. Seen constantly,
-   so quick and without bounce; exits are instant. */
 @keyframes menu-in {
   from {
     opacity: 0;
-    transform: scale(0.97);
+    transform: translateY(-2px) scale(0.99);
   }
 }
 
@@ -990,7 +1110,7 @@ textarea {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 6px 10px;
+  padding: 5px 8px;
   border: none;
   background: transparent;
   color: var(--text-soft);
@@ -999,8 +1119,8 @@ textarea {
   cursor: pointer;
   text-align: left;
   transition:
-    background-color 100ms var(--ease-out),
-    color 100ms var(--ease-out);
+    background-color 80ms var(--ease-out),
+    color 80ms var(--ease-out);
   user-select: none;
 }
 
@@ -1008,23 +1128,24 @@ textarea {
 .dropdown-item:focus-visible,
 .dropdown-item.highlighted:not(:disabled) {
   outline: none;
-  background: var(--sunken);
+  background: var(--surface-hover);
   color: var(--text);
 }
 
 .dropdown-item:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
+  outline: 1.5px solid var(--focus-ring);
+  outline-offset: -1.5px;
 }
 
 .dropdown-item.active {
   font-weight: 500;
-  color: var(--accent-strong);
+  background: var(--surface-active);
+  color: var(--text);
 }
 
 .dropdown-item:disabled,
 .dropdown-item.disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: not-allowed;
   pointer-events: none;
 }
@@ -1061,15 +1182,13 @@ textarea {
 }
 
 .dropdown-header {
-  padding: 6px 10px 4px;
-  font-size: var(--fs-2xs);
+  padding: 5px 8px 3px;
+  font-size: 10.5px;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
   color: var(--muted);
 }
 
-/* ============ Empty states ============ */
+/* ============ Empty States ============ */
 
 .empty {
   display: flex;
@@ -1077,7 +1196,7 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 96px 20px;
+  padding: 72px 24px;
   text-align: center;
   color: var(--muted);
   font-size: var(--fs-sm);
@@ -1088,7 +1207,7 @@ textarea {
   font-variation-settings: var(--font-display-settings);
   font-size-adjust: none;
   font-weight: var(--display-weight);
-  font-size: calc(var(--fs-2xl) * var(--display-size-adjust));
+  font-size: calc(var(--fs-lg) * var(--display-size-adjust));
   letter-spacing: var(--display-tracking);
   line-height: var(--display-leading);
   color: var(--text);
@@ -1098,20 +1217,19 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  margin-bottom: 8px;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 4px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--muted);
+  background: var(--raised);
+  color: var(--muted-strong);
 }
 
 .empty .btn {
   margin-top: 10px;
 }
 
-/* Small windows: a narrower sidebar leaves the page room. */
 @media (max-width: 1024px) {
   :root {
     --sidebar-w: 216px;

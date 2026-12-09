@@ -54,6 +54,7 @@
 
 <div class="duration">
   <input
+    class="mono-num"
     type="number"
     min="1"
     step="1"
@@ -78,12 +79,12 @@
 <style>
   .duration {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 118px);
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 120px);
+    gap: 6px;
     width: 100%;
   }
   input {
-    height: 36px;
+    height: 32px;
     min-width: 0;
   }
 </style>

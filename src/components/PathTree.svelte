@@ -289,16 +289,64 @@
     display: block;
     flex: none;
     overflow: visible;
-    color: var(--text-soft);
-  }
-  .e {
-    transition: opacity var(--t-med) var(--ease-out);
-  }
-  .e.dim {
-    opacity: 0.45;
+    color: #52525b;
+    --tree-branch-lit: #3454b8;
+    --tree-ground: #d4d4d8;
+    --tree-mound-fill: #ececef;
+    --tree-mound-stroke: #d4d4d8;
+    --tree-seed-fill: #e4e4e7;
+    --tree-seed-stroke: #52525b;
+    --tree-sun: rgba(82, 82, 91, 0.08);
+    --tree-l0-fill: #dce2ee;
+    --tree-l0-stroke: #7a8fb8;
+    --tree-l1-fill: #c7d2e6;
+    --tree-l1-stroke: #6379a6;
+    --tree-l2-fill: #7f95c4;
+    --tree-l2-stroke: #4e67ab;
+    --tree-l3-fill: #4e67ab;
+    --tree-l3-stroke: #3c528f;
+    --tree-l4-fill: #8c96a6;
+    --tree-l4-stroke: #5f6775;
+    --tree-petal-fill: #eef2f9;
+    --tree-petal-stroke: #4e67ab;
+    --tree-heart: #3454b8;
   }
 
-  /* ink */
+  :global(:root[data-theme="dark"]) .tree {
+    color: #71717a;
+    --tree-branch-lit: #8fa5de;
+    --tree-ground: rgba(255, 255, 255, 0.14);
+    --tree-mound-fill: #1c1c1f;
+    --tree-mound-stroke: rgba(255, 255, 255, 0.14);
+    --tree-seed-fill: #27272a;
+    --tree-seed-stroke: #8c96a6;
+    --tree-sun: rgba(114, 146, 224, 0.08);
+    --tree-l0-fill: #262c38;
+    --tree-l0-stroke: #586c94;
+    --tree-l1-fill: #323d52;
+    --tree-l1-stroke: #6b84c7;
+    --tree-l2-fill: #4e67ab;
+    --tree-l2-stroke: #7c93cf;
+    --tree-l3-fill: #6b84c7;
+    --tree-l3-stroke: #8fa5de;
+    --tree-l4-fill: #4c525e;
+    --tree-l4-stroke: #747b8a;
+    --tree-petal-fill: #d4dff4;
+    --tree-petal-stroke: #6b84c7;
+    --tree-heart: #7292e0;
+  }
+
+  .e {
+    transition:
+      opacity var(--t-med) var(--ease-out),
+      stroke var(--t-fast) var(--ease-out),
+      fill var(--t-fast) var(--ease-out);
+  }
+  .e.dim {
+    opacity: 0.22;
+  }
+
+  /* Calm Swiss monochrome-graphite architectural branches */
   .branch,
   .ground,
   .mound {
@@ -309,99 +357,110 @@
   .branch {
     fill: none;
   }
-  /* aerial perspective: finer wood recedes; inline stroke-width is untouched */
+  /* Aerial perspective: finer limbs recede cleanly */
   .branch.d0 {
-    stroke-opacity: 1;
+    stroke-opacity: 0.96;
   }
   .branch.d1 {
-    stroke-opacity: 0.94;
-  }
-  .branch.d2 {
     stroke-opacity: 0.88;
   }
-  .branch.d3 {
+  .branch.d2 {
     stroke-opacity: 0.78;
   }
+  .branch.d3 {
+    stroke-opacity: 0.66;
+  }
   .branch.lit {
-    stroke: var(--text);
+    stroke: var(--tree-branch-lit);
     stroke-opacity: 1;
   }
   .ground {
     fill: none;
-    opacity: 0.85;
+    stroke: var(--tree-ground);
+    opacity: 0.9;
   }
   .mound {
-    fill: var(--c-clay-soft);
+    fill: var(--tree-mound-fill);
+    stroke: var(--tree-mound-stroke);
   }
   .seed {
-    fill: var(--c-clay-soft);
-    stroke: currentColor;
+    fill: var(--tree-seed-fill);
+    stroke: var(--tree-seed-stroke);
     stroke-width: 1;
     stroke-linejoin: round;
   }
   .sun {
-    fill: var(--c-amber-soft);
+    fill: var(--tree-sun);
   }
 
-  /* foliage: soft clusters behind, richer ones in front */
+  /* Restrained muted slate-cobalt & graphite canopy palette (zero neon glow) */
   .leaf {
     stroke-width: 0.45;
     stroke-linejoin: round;
   }
   .leaf.t0 {
-    fill: var(--c-sage-soft);
-    stroke: var(--c-sage);
-    stroke-opacity: 0.45;
+    fill: var(--tree-l0-fill);
+    stroke: var(--tree-l0-stroke);
+    stroke-opacity: 0.55;
   }
   .leaf.t1 {
-    fill: var(--c-teal-soft);
-    stroke: var(--c-teal);
-    stroke-opacity: 0.4;
+    fill: var(--tree-l1-fill);
+    stroke: var(--tree-l1-stroke);
+    stroke-opacity: 0.55;
   }
   .full .leaf.t0 {
-    fill-opacity: 0.42;
+    fill-opacity: 0.78;
   }
   .full .leaf.t1 {
-    fill-opacity: 0.55;
+    fill-opacity: 0.82;
   }
   .leaf.t2 {
-    fill: var(--c-sage);
-    fill-opacity: 0.5;
-    stroke: var(--leaf);
-    stroke-opacity: 0.6;
+    fill: var(--tree-l2-fill);
+    fill-opacity: 0.72;
+    stroke: var(--tree-l2-stroke);
+    stroke-opacity: 0.75;
   }
   .leaf.t3 {
-    fill: var(--leaf);
-    fill-opacity: 0.72;
-    stroke: var(--leaf);
-    stroke-opacity: 0.8;
+    fill: var(--tree-l3-fill);
+    fill-opacity: 0.82;
+    stroke: var(--tree-l3-stroke);
+    stroke-opacity: 0.85;
   }
   .leaf.t4 {
-    fill: var(--c-teal);
-    fill-opacity: 0.5;
-    stroke: var(--c-teal);
-    stroke-opacity: 0.7;
+    fill: var(--tree-l4-fill);
+    fill-opacity: 0.68;
+    stroke: var(--tree-l4-stroke);
+    stroke-opacity: 0.75;
+  }
+  .leaf.lit {
+    fill-opacity: 0.98;
+    stroke: var(--tree-branch-lit);
+    stroke-opacity: 1;
   }
   .leaf.d3:not(.dim) {
-    opacity: 0.88;
+    opacity: 0.92;
   }
   .mini .leaf {
     stroke-width: 1;
   }
 
-  /* blossoms: a wash of rose with a warm heart, quiet enough to read as flowers */
+  /* Maturity blooms: crisp restrained chalk-blue & muted cobalt */
   .petals {
-    fill: var(--c-rose-soft);
-    stroke: var(--c-rose);
+    fill: var(--tree-petal-fill);
+    stroke: var(--tree-petal-stroke);
     stroke-linejoin: round;
-    opacity: 0.85;
+    opacity: 0.95;
   }
   .heart {
-    fill: var(--c-amber);
+    fill: var(--tree-heart);
     stroke: none;
   }
+  .petals.lit {
+    opacity: 1;
+    stroke: var(--tree-branch-lit);
+  }
 
-  /* limb geometry proxies: never the click target, only distance samples */
+  /* Limb geometry proxies: never the click target, only distance samples */
   .hit {
     fill: none;
     stroke: transparent;
@@ -415,7 +474,7 @@
     cursor: pointer;
   }
 
-  /* growth: one one-shot animation per limb group, none per shape */
+  /* Growth: one one-shot animation per limb group, none per shape */
   .grow {
     transform-box: view-box;
     transform-origin: var(--ox) var(--oy);
@@ -444,7 +503,7 @@
     }
   }
 
-  /* the plant gets taller with progress, rooted at the trunk base */
+  /* The plant gets taller with progress, rooted at the trunk base */
   .plant {
     transform-box: view-box;
     transform-origin: var(--bx) var(--gy);
@@ -454,7 +513,7 @@
     transition: transform var(--t-slow) var(--ease-spring);
   }
 
-  /* a whole tree blooming in (a first visit to a mature path): one animation on
+  /* A whole tree blooming in (a first visit to a mature path): one animation on
      the svg, which the compositor can handle, instead of one per limb */
   .tree.entrance {
     transform-box: view-box;
@@ -468,7 +527,7 @@
     }
   }
 
-  /* a single gentle rustle when the pointer arrives */
+  /* A single gentle rustle when the pointer arrives */
   @media (prefers-reduced-motion: no-preference) {
     .hover-rustle:hover .plant {
       animation: rustle 800ms var(--ease-in-out);

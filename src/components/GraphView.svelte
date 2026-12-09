@@ -29,7 +29,7 @@
   /** How far links bow, as a share of their length. */
   const BEND = 0.08;
   /** Opacity of the pages outside the one in focus. */
-  const DIM = 0.18;
+  const DIM = 0.14;
   /** Vitality levels in legend order, with the token each is drawn in (the same ones VitalityLeaf uses). */
   const LEVELS: VitalityLevel[] = ["thriving", "healthy", "thirsty", "wilting", "seed"];
   const LEVEL_TOKENS = ["--c-sage", "--c-teal", "--c-amber", "--c-clay", "--muted"];
@@ -67,6 +67,7 @@
   let activeMatch = $state(0);
   let arranging = $state(false);
   let dragging = $state(false);
+  let zoomPct = $state(100);
   /** What a page's disc is tinted by: how well it is remembered, or its top-level folder. */
   let colorBy = $state<"vitality" | "folder">(readColorBy());
   let levelCounts = $state<number[]>([0, 0, 0, 0, 0]);
@@ -130,10 +131,12 @@
   const card = $derived.by(() => {
     if (selected === null || !items[selected]) return null;
     const it = items[selected];
+    const pageMeta = app.library.find((p) => p.id === it.id);
     const brief = (i: number) => ({ index: i, title: items[i].title, color: groups[items[i].group]?.css });
     return {
       ...it,
-      meta: app.library.find((p) => p.id === it.id) ?? { lastReview: null, nextReview: null },
+      meta: pageMeta ?? { lastReview: null, nextReview: null },
+      tags: pageMeta?.tags ?? [],
       group: groups[it.group],
       out: it.out.map(brief).sort((a, b) => a.title.localeCompare(b.title)),
       in: it.in.map(brief).sort((a, b) => a.title.localeCompare(b.title)),
@@ -176,18 +179,20 @@
   }
 
   function radius(degree: number): number {
-    return 4 + Math.min(12, Math.sqrt(degree) * 2.2);
+    return 4.5 + Math.min(12.5, Math.sqrt(degree) * 2.25);
   }
 
   /* ------------------------------------------------------------- colours */
 
   function readColorsFallback() {
     return {
-      surface: "#fff",
-      text: "#2f3437",
-      soft: "#50555a",
-      muted: "#6b6a68",
-      edge: "rgba(107,106,104,0.3)",
+      bg: "#0c0c0d",
+      surface: "#161618",
+      text: "#ededef",
+      soft: "#b4b4bc",
+      muted: "#787882",
+      accent: "#7292e0",
+      edge: "rgba(255, 255, 255, 0.12)",
       font: "sans-serif",
       groups: [] as string[],
       levels: [] as string[],
@@ -200,11 +205,13 @@
     const cs = getComputedStyle(stage);
     const v = (name: string) => cs.getPropertyValue(name).trim();
     colors = {
-      surface: v("--surface") || "#fff",
-      text: v("--text") || "#2f3437",
-      soft: v("--text-soft") || "#50555a",
-      muted: v("--muted") || "#6b6a68",
-      edge: v("--graph-edge") || "rgba(107,106,104,0.3)",
+      bg: v("--bg") || "#0c0c0d",
+      surface: v("--surface") || "#161618",
+      text: v("--text") || "#ededef",
+      soft: v("--text-soft") || "#b4b4bc",
+      muted: v("--muted") || "#787882",
+      accent: v("--accent") || "#7292e0",
+      edge: v("--graph-edge") || "rgba(255, 255, 255, 0.12)",
       font: v("--font") || "sans-serif",
       groups: groups.map((g) => {
         const m = /^var\((--[\w-]+)\)$/.exec(g.css);
@@ -443,7 +450,7 @@
 
   function screenRadius(r: number): number {
     const { k } = cam;
-    return k < 1 ? Math.max(2, r * Math.sqrt(k)) : r * (1 + (k - 1) * 0.3);
+    return k < 1 ? Math.max(2.2, r * Math.sqrt(k)) : r * (1 + (k - 1) * 0.3);
   }
 
   function draw() {
@@ -455,6 +462,8 @@
     ctx.clearRect(0, 0, w, h);
     const nodes = sim.nodes;
     const { k, tx, ty } = cam;
+    const nextPct = Math.round(k * 100);
+    if (nextPct !== zoomPct) zoomPct = nextPct;
     const sx = (x: number) => x * k + tx;
     const sy = (y: number) => y * k + ty;
     const current = emphasis();
@@ -521,7 +530,7 @@
       path.moveTo(x1, y1);
       path.quadraticCurveTo((x1 + x2) / 2 - (y2 - y1) * BEND, (y1 + y2) / 2 + (x2 - x1) * BEND, x2, y2);
     }
-    const fade = lit ? 1 - 0.75 * ((1 - dim) / (1 - DIM)) : 1;
+    const fade = lit ? 1 - 0.8 * ((1 - dim) / (1 - DIM)) : 1;
     const sizeGrow = 0.55 + 0.45 * grow;
     if (bundles.size) {
       ctx.strokeStyle = colors.muted;
@@ -554,7 +563,8 @@
     }
     ctx.globalAlpha = 1;
     if (lit) {
-      ctx.strokeStyle = colors.soft;
+      // Crisp flat muted-cobalt 1st-degree edges (zero halo/glow stroke)
+      ctx.strokeStyle = colors.accent;
       ctx.lineWidth = 1.5;
       ctx.stroke(loud);
       if (focus !== null) drawArrows(ctx, focus, sx, sy);
@@ -575,9 +585,9 @@
         path.moveTo(x + r, y);
         path.arc(x, y, r, 0, Math.PI * 2);
       }
-      // A thin gap around each disc; tiny discs get none, it would hide them.
-      ctx.lineWidth = Math.min(1.5, Math.max(0, screenRadius(5) - 2.5) * 0.6);
-      ctx.strokeStyle = colors.surface;
+      // A crisp hairline cutout ring around each disc against the flat canvas.
+      ctx.lineWidth = Math.min(1.5, Math.max(0, screenRadius(5) - 2.2) * 0.6);
+      ctx.strokeStyle = colors.bg;
       paths.forEach((p, slot) => {
         ctx.fillStyle = (byLevel ? colors.levels[slot] : colors.groups[slot]) ?? colors.muted;
         ctx.fill(p);
@@ -586,7 +596,7 @@
     }
     ctx.globalAlpha = 1;
 
-    // Rings: the page in focus, the selection, search hits.
+    // Flat crisp rings: active node in muted cobalt with crisp white/black ring, hairline neighbor rings.
     const ring = (i: number, gap: number, width: number, color: string) => {
       const r = screenRadius(nodes[i].r) + gap;
       ctx.beginPath();
@@ -595,9 +605,30 @@
       ctx.strokeStyle = color;
       ctx.stroke();
     };
-    if (focus === null) for (const i of matches.slice(0, 50)) ring(i, 3, 1.5, colors.text);
-    if (selected !== null && items[selected]) ring(selected, 4, 2, colors.text);
-    if (hovered !== null && hovered !== selected && items[hovered]) ring(hovered, 3, 1.5, colors.soft);
+    const fillFocusNode = (i: number) => {
+      const r = screenRadius(nodes[i].r) * sizeGrow;
+      ctx.beginPath();
+      ctx.arc(sx(nodes[i].x), sy(nodes[i].y), r, 0, Math.PI * 2);
+      ctx.fillStyle = colors.accent;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = colors.bg;
+      ctx.stroke();
+    };
+    if (focus === null) for (const i of matches.slice(0, 50)) ring(i, 2.5, 1.5, colors.accent);
+    if (focus !== null && items[focus]) {
+      for (const j of items[focus].near) {
+        if (visible(j)) ring(j, 2, 1.1, colors.accent);
+      }
+    }
+    if (selected !== null && items[selected] && visible(selected)) {
+      fillFocusNode(selected);
+      ring(selected, 2.5, 1.5, colors.text);
+    }
+    if (hovered !== null && hovered !== selected && items[hovered] && visible(hovered)) {
+      fillFocusNode(hovered);
+      ring(hovered, 2.5, 1.5, colors.text);
+    }
 
     ctx.globalAlpha = grow;
     drawLabels(ctx, lit, sx, sy, visible, islands);
@@ -607,7 +638,7 @@
   /** Small heads on the focused page's links, showing which way each one goes. */
   function drawArrows(ctx: CanvasRenderingContext2D, focus: number, sx: (x: number) => number, sy: (y: number) => number) {
     const nodes = sim!.nodes;
-    ctx.fillStyle = colors.soft;
+    ctx.fillStyle = colors.accent;
     for (let e = 0; e < edgeA.length; e++) {
       if (edgeA[e] !== focus && edgeB[e] !== focus) continue;
       for (const [, to, bit] of [
@@ -633,12 +664,12 @@
         const d = Math.hypot(dx, dy) || 1;
         const ux = dx / d;
         const uy = dy / d;
-        const tipX = ex - ux * (screenRadius(end.r) + 3);
-        const tipY = ey - uy * (screenRadius(end.r) + 3);
+        const tipX = ex - ux * (screenRadius(end.r) + 4);
+        const tipY = ey - uy * (screenRadius(end.r) + 4);
         ctx.beginPath();
         ctx.moveTo(tipX, tipY);
-        ctx.lineTo(tipX - ux * 7 - uy * 3.5, tipY - uy * 7 + ux * 3.5);
-        ctx.lineTo(tipX - ux * 7 + uy * 3.5, tipY - uy * 7 - ux * 3.5);
+        ctx.lineTo(tipX - ux * 7.5 - uy * 3.6, tipY - uy * 7.5 + ux * 3.6);
+        ctx.lineTo(tipX - ux * 7.5 + uy * 3.6, tipY - uy * 7.5 - ux * 3.6);
         ctx.closePath();
         ctx.fill();
       }
@@ -655,27 +686,25 @@
     islands: Array<{ x: number; y: number; n: number; spread: number }>,
   ) {
     if (groups.length < 2 || cam.k > 1.6) return;
-    ctx.font = `600 11px ${font}`;
-    ctx.globalAlpha = Math.min(1, (1.6 - cam.k) / 0.5) * 0.9 * grow;
+    ctx.font = `500 11px ${font}`;
+    ctx.globalAlpha = Math.min(1, (1.6 - cam.k) / 0.5) * 0.8 * grow;
     groups.forEach((group, i) => {
       const g = islands[i];
       if (!g || g.n < 3) return;
-      const text = group.label.toUpperCase();
+      const text = group.label;
       const x = sx(g.x);
       // Above the bulk of the island, not above its furthest stray page.
       const y = sy(g.y - g.spread * 1.25) - 18;
-      const width = ctx.measureText(text).width + text.length * 1.2;
+      const width = ctx.measureText(text).width;
       if (x < 0 || x > size.w || y < 0 || y > size.h) return;
       const box: [number, number, number, number] = [x - width / 2 - 4, y - 2, x + width / 2 + 4, y + 16];
       if (placed.some((p) => box[0] < p[2] && box[2] > p[0] && box[1] < p[3] && box[3] > p[1])) return;
       placed.push(box);
-      ctx.letterSpacing = "1.2px";
       ctx.lineWidth = 4;
-      ctx.strokeStyle = colors.surface;
+      ctx.strokeStyle = colors.bg;
       ctx.strokeText(text, x, y);
       ctx.fillStyle = colors.muted;
       ctx.fillText(text, x, y);
-      ctx.letterSpacing = "0px";
     });
     ctx.globalAlpha = 1;
   }
@@ -715,12 +744,12 @@
       if (labelWidth[i] < 0 || strong) labelWidth[i] = ctx.measureText(text).width;
       const width = labelWidth[i];
       const x = sx(nodes[i].x);
-      const y = sy(nodes[i].y) + screenRadius(nodes[i].r) + 4;
-      const box: [number, number, number, number] = [x - width / 2 - 3, y - 1, x + width / 2 + 3, y + 16];
+      const y = sy(nodes[i].y) + screenRadius(nodes[i].r) + 6;
+      const box: [number, number, number, number] = [x - width / 2 - 4, y - 1, x + width / 2 + 4, y + 17];
       if (!strong && placed.some((p) => box[0] < p[2] && box[2] > p[0] && box[1] < p[3] && box[3] > p[1])) continue;
       placed.push(box);
       ctx.lineWidth = 4;
-      ctx.strokeStyle = colors.surface;
+      ctx.strokeStyle = colors.bg;
       ctx.strokeText(text, x, y);
       ctx.fillStyle = strong || (lit && lit[i]) ? colors.text : colors.soft;
       ctx.fillText(text, x, y);
@@ -778,7 +807,7 @@
       x1 = Math.max(x1, n.x + n.r);
       y1 = Math.max(y1, n.y + n.r);
     }
-    const pad = 64;
+    const pad = 76;
     const k = Math.min(
       MAX_ZOOM,
       indices.length ? 2 : 1.6,
@@ -814,9 +843,9 @@
     userMoved = true;
     const n = sim?.nodes[i];
     if (!n) return;
-    const k = Math.max(cam.k, 1.1);
-    // Leave room for the card on the right.
-    const offset = size.w > 720 ? 150 : 0;
+    const k = Math.max(cam.k, 1.15);
+    // Leave room for the inspector card on the right.
+    const offset = size.w > 760 ? 156 : 0;
     flyTo({ k, tx: size.w / 2 - offset - n.x * k, ty: size.h / 2 - n.y * k });
   }
 
@@ -831,7 +860,7 @@
       const dx = nodes[i].x * cam.k + cam.tx - px;
       const dy = nodes[i].y * cam.k + cam.ty - py;
       const d = dx * dx + dy * dy;
-      const reach = screenRadius(nodes[i].r) + 5;
+      const reach = screenRadius(nodes[i].r) + 6;
       if (d < reach * reach && d < bestD) {
         best = i;
         bestD = d;
@@ -978,8 +1007,9 @@
     invalidate();
   }
 
-  async function toggleAll() {
-    showAll = !showAll;
+  async function setShowAll(next: boolean) {
+    if (showAll === next) return;
+    showAll = next;
     try {
       localStorage.setItem("herbarium.graph.all", showAll ? "1" : "0");
     } catch {
@@ -987,6 +1017,10 @@
     }
     userMoved = false;
     await load();
+  }
+
+  async function toggleAll() {
+    await setShowAll(!showAll);
   }
 
   // Anything shown differently: redraw.
@@ -1037,47 +1071,27 @@
   });
 </script>
 
-<div class="pane">
-  <header class="head">
-    <div>
-      <p class="eyebrow">{t("graph.eyebrow")}</p>
-      <h1 class="display">{t("graph.title")}</h1>
-      {#if graph}<p class="sub">{summary}</p>{/if}
-    </div>
-    <div class="head-tools">
-      <div class="seg" role="group" aria-label={t("graph.colorBy")}>
-        <button
-          type="button"
-          class="seg-btn"
-          class:active={colorBy === "vitality"}
-          aria-pressed={colorBy === "vitality"}
-          onclick={() => setColorBy("vitality")}
-        >
-          {t("graph.byVitality")}
-        </button>
-        <button
-          type="button"
-          class="seg-btn"
-          class:active={colorBy === "folder"}
-          aria-pressed={colorBy === "folder"}
-          onclick={() => setColorBy("folder")}
-        >
-          {t("graph.byFolder")}
-        </button>
-      </div>
-      <label class="toggle">
-        <input type="checkbox" checked={showAll} onchange={toggleAll} />
-        {t("graph.showAll")}
-      </label>
-    </div>
-  </header>
-
+<div class="graph-shell">
   {#if error}
-    <p class="notice notice-error" role="alert"><Icon name="info" size={14} />{error}</p>
+    <div class="empty-wrap">
+      <div class="empty">
+        <span class="empty-icon err-icon"><Icon name="info" size={20} /></span>
+        <strong>{t("graph.title")}</strong>
+        <span class="err-msg" role="alert">{error}</span>
+      </div>
+    </div>
   {:else if graph && graph.nodes.length === 0}
-    <div class="empty card">
-      <p><strong>{t("graph.emptyTitle")}</strong></p>
-      <p class="muted">{t("graph.emptyText")}</p>
+    <div class="empty-wrap">
+      <div class="empty">
+        <span class="empty-icon"><Icon name="share" size={22} /></span>
+        <strong>{t("graph.emptyTitle")}</strong>
+        <p class="empty-desc">{t("graph.emptyText")}</p>
+        {#if !showAll}
+          <button type="button" class="btn btn-subtle btn-sm" onclick={toggleAll}>
+            {t("graph.showAll")}
+          </button>
+        {/if}
+      </div>
     </div>
   {/if}
 
@@ -1106,70 +1120,113 @@
     </div>
 
     {#if arranging}
-      <p class="arranging" role="status">{t("graph.arranging")}</p>
+      <p class="arranging" role="status"><span class="spinner" aria-hidden="true"></span>{t("graph.arranging")}</p>
     {/if}
 
-    <div class="toolbar">
-      <div class="search" role="combobox" aria-expanded={matches.length > 0} aria-haspopup="listbox" aria-controls="graph-matches">
-        <Icon name="search" size={13} />
-        <input
-          bind:value={query}
-          type="search"
-          placeholder={t("graph.searchPlaceholder")}
-          aria-label={t("graph.search")}
-          aria-autocomplete="list"
-          aria-activedescendant={matches.length ? `graph-match-${activeMatch}` : undefined}
-          spellcheck="false"
-          onkeydown={onSearchKey}
-        />
-      </div>
-      {#if query.trim()}
-        <ul class="matches card" id="graph-matches" role="listbox" aria-label={t("graph.search")}>
-          {#each matches.slice(0, 8) as i, n (i)}
-            <li
-              id={`graph-match-${n}`}
-              role="option"
-              aria-selected={n === activeMatch}
-              class:active={n === activeMatch}
-            >
-              <button type="button" tabindex="-1" onmousedown={(e) => e.preventDefault()} onclick={() => { focusNode(i); query = ""; }}>
-                <span class="dot" style={`background:${groups[items[i].group]?.css}`}></span>
-                <span class="title">{items[i].title}</span>
-                <span class="meta">{t("graph.degree", { count: items[i].near.length })}</span>
+    <!-- Floating Top-Left HUD Bar -->
+    <div class="hud-top-left" class:beside={!!card}>
+      <div class="hud-bar">
+        <div class="search-wrap">
+          <div class="search" role="combobox" aria-expanded={matches.length > 0} aria-haspopup="listbox" aria-controls="graph-matches">
+            <Icon name="search" size={13} />
+            <input
+              bind:value={query}
+              type="search"
+              placeholder={t("graph.searchPlaceholder")}
+              aria-label={t("graph.search")}
+              aria-autocomplete="list"
+              aria-activedescendant={matches.length ? `graph-match-${activeMatch}` : undefined}
+              spellcheck="false"
+              onkeydown={onSearchKey}
+            />
+            {#if query}
+              <button
+                type="button"
+                class="search-clear"
+                aria-label={t("common.close")}
+                onclick={() => (query = "")}
+              >
+                <Icon name="x" size={11} />
               </button>
-            </li>
-          {:else}
-            <li class="none">{t("graph.noMatch")}</li>
+            {/if}
+          </div>
+
+          {#if query.trim()}
+            <ul class="matches card" id="graph-matches" role="listbox" aria-label={t("graph.search")}>
+              {#each matches.slice(0, 8) as i, n (i)}
+                <li
+                  id={`graph-match-${n}`}
+                  role="option"
+                  aria-selected={n === activeMatch}
+                  class:active={n === activeMatch}
+                >
+                  <button type="button" tabindex="-1" onmousedown={(e) => e.preventDefault()} onclick={() => { focusNode(i); query = ""; }}>
+                    <span class="dot" style={`background:${groups[items[i].group]?.css}`}></span>
+                    <span class="title ellipsis">{items[i].title}</span>
+                    <span class="meta mono-num">{t("graph.degree", { count: items[i].near.length })}</span>
+                  </button>
+                </li>
+              {:else}
+                <li class="none">{t("graph.noMatch")}</li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
+
+        <span class="hud-sep" aria-hidden="true"></span>
+
+        <div class="seg hud-seg" role="group" aria-label={t("graph.colorBy")}>
+          <button
+            type="button"
+            class="seg-btn"
+            class:active={colorBy === "vitality"}
+            aria-pressed={colorBy === "vitality"}
+            onclick={() => setColorBy("vitality")}
+          >
+            {t("graph.byVitality")}
+          </button>
+          <button
+            type="button"
+            class="seg-btn"
+            class:active={colorBy === "folder"}
+            aria-pressed={colorBy === "folder"}
+            onclick={() => setColorBy("folder")}
+          >
+            {t("graph.byFolder")}
+          </button>
+        </div>
+
+        <span class="hud-sep" aria-hidden="true"></span>
+
+        <button
+          type="button"
+          class="hud-toggle"
+          class:active={showAll}
+          aria-pressed={showAll}
+          onclick={toggleAll}
+          title={t("graph.showAll")}
+        >
+          <span class="toggle-dot" aria-hidden="true"></span>
+          <span>{t("graph.showAll")}</span>
+        </button>
+      </div>
+
+      {#if colorBy === "vitality" && items.length > 0}
+        <ul class="vkey" aria-label={t("graph.vitalityLegend")}>
+          {#each LEVELS as level, n (level)}
+            {#if levelCounts[n] > 0}
+              <li>
+                <span class="dot" style={`background:var(${LEVEL_TOKENS[n]})`}></span>
+                <span>{t(`graph.level.${level}`)}</span>
+                <span class="count mono-num">{levelCounts[n]}</span>
+              </li>
+            {/if}
           {/each}
         </ul>
       {/if}
     </div>
 
-    <div class="zoom" class:beside={!!card}>
-      <button class="btn btn-icon btn-ghost" onclick={() => zoomButton(1.4)} aria-label={t("graph.zoomIn")} title={t("graph.zoomIn")}>
-        <Icon name="plus" size={14} />
-      </button>
-      <button class="btn btn-icon btn-ghost" onclick={() => zoomButton(1 / 1.4)} aria-label={t("graph.zoomOut")} title={t("graph.zoomOut")}>
-        <Icon name="minus" size={14} />
-      </button>
-      <button class="btn btn-icon btn-ghost" onclick={refit} aria-label={t("graph.fit")} title={t("graph.fit")}>
-        <Icon name="corners-out" size={14} />
-      </button>
-    </div>
-
-    {#if colorBy === "vitality" && items.length > 0}
-      <ul class="vkey" class:beside={!!card} aria-label={t("graph.vitalityLegend")}>
-        {#each LEVELS as level, n (level)}
-          {#if levelCounts[n] > 0}
-            <li>
-              <span class="dot" style={`background:var(${LEVEL_TOKENS[n]})`}></span>{t(`graph.level.${level}`)}
-              <span class="count">{levelCounts[n]}</span>
-            </li>
-          {/if}
-        {/each}
-      </ul>
-    {/if}
-
+    <!-- Bottom-Left Folder Island Filter Bar -->
     {#if groups.length > 1}
       <ul class="legend" class:beside={!!card} aria-label={t("graph.legend")}>
         {#each groups as g, i (g.key)}
@@ -1183,48 +1240,100 @@
                 title={t("graph.isolate", { folder: g.label })}
                 onclick={() => toggleIsolate(i)}
               >
-                <span class="dot" class:hollow={colorBy === "vitality"} style={`background:${g.css}`}></span>{g.label}<span class="count">{g.count}</span>
+                <span class="dot" class:hollow={colorBy === "vitality"} style={`background:${g.css}`}></span>
+                <span>{g.label}</span>
+                <span class="count mono-num">{g.count}</span>
               </button>
             </li>
           {/if}
         {/each}
         {#if groups.some((g) => g.other)}
           <li class="other">
-            <span class="dot" style="background:var(--series-other)"></span>{t("graph.other", {
-              count: groups.filter((g) => g.other).length,
-            })}
+            <span class="dot" style="background:var(--series-other)"></span>
+            {t("graph.other", { count: groups.filter((g) => g.other).length })}
           </li>
         {/if}
       </ul>
     {/if}
 
+    <!-- Floating Bottom-Right Controls & Telemetry Dock -->
+    <div class="controls-dock" class:beside={!!card}>
+      {#if graph}
+        <div class="telemetry mono-num" title={t("graph.hint")}>
+          <span>{summary}</span>
+          <span class="telemetry-sep" aria-hidden="true">·</span>
+          <span class="zoom-readout">{zoomPct}%</span>
+        </div>
+        <span class="hud-sep" aria-hidden="true"></span>
+      {/if}
+      <div class="zoom-btns">
+        <button class="btn btn-icon btn-ghost btn-sm" onclick={() => zoomButton(1 / 1.4)} aria-label={t("graph.zoomOut")} title={t("graph.zoomOut")}>
+          <Icon name="minus" size={14} />
+        </button>
+        <button class="btn btn-icon btn-ghost btn-sm" onclick={refit} aria-label={t("graph.fit")} title={t("graph.fit")}>
+          <Icon name="corners-out" size={14} />
+        </button>
+        <button class="btn btn-icon btn-ghost btn-sm" onclick={() => zoomButton(1.4)} aria-label={t("graph.zoomIn")} title={t("graph.zoomIn")}>
+          <Icon name="plus" size={14} />
+        </button>
+      </div>
+    </div>
+
+    <!-- Contextual Node Inspector Panel -->
     {#if card}
-      <aside class="side card" aria-label={card.title}>
-        <header>
+      <aside class="inspector-panel" aria-label={card.title}>
+        <header class="insp-head">
           <span class="dot big" style={`background:${card.group?.css}`}></span>
           <div class="who">
-            <strong>{card.title}</strong>
-            <span class="who-meta">
-              <VitalityLeaf meta={card.meta} size={13} />
-              {card.group?.label} · {t("graph.degree", { count: card.near.length })}
-            </span>
+            <strong class="display">{card.title}</strong>
+            <div class="who-chips">
+              <span class="chip chip-muted">
+                <Icon name="folder" size={10} />
+                <span class="ellipsis">{card.group?.label}</span>
+              </span>
+              <span class="vitality-pill">
+                <VitalityLeaf meta={card.meta} size={13} />
+              </span>
+            </div>
           </div>
-          <button class="btn btn-icon btn-ghost" onclick={() => (selected = null)} aria-label={t("graph.closeCard")}>
+          <button class="btn btn-icon btn-ghost btn-sm" onclick={() => (selected = null)} aria-label={t("graph.closeCard")}>
             <Icon name="x" size={14} />
           </button>
         </header>
+
+        {#if card.tags.length > 0}
+          <div class="insp-tags">
+            {#each card.tags.slice(0, 6) as tag (tag)}
+              <span class="chip"><Icon name="hash" size={10} />{tag}</span>
+            {/each}
+          </div>
+        {/if}
+
+        <div class="degree-strip">
+          <div class="degree-cell">
+            <span class="degree-val mono-num">{card.out.length}</span>
+            <span class="degree-lbl">{t("graph.linksTo")}</span>
+          </div>
+          <div class="degree-cell">
+            <span class="degree-val mono-num">{card.in.length}</span>
+            <span class="degree-lbl">{t("graph.linkedFrom")}</span>
+          </div>
+        </div>
+
         <div class="lists">
           {#if card.near.length === 0}
-            <p class="muted small">{t("graph.noLinks")}</p>
+            <p class="muted small empty-links">{t("graph.noLinks")}</p>
           {/if}
           {#each [{ label: t("graph.linksTo"), list: card.out }, { label: t("graph.linkedFrom"), list: card.in }] as part (part.label)}
             {#if part.list.length}
-              <p class="eyebrow">{part.label}</p>
+              <p class="list-heading">{part.label}</p>
               <ul>
                 {#each part.list as n (n.index)}
                   <li>
                     <button type="button" onclick={() => focusNode(n.index)} title={n.title}>
-                      <span class="dot" style={`background:${n.color}`}></span><span class="ellipsis">{n.title}</span>
+                      <span class="dot" style={`background:${n.color}`}></span>
+                      <span class="ellipsis">{n.title}</span>
+                      <span class="jump-ico"><Icon name="chevron-right" size={11} /></span>
                     </button>
                   </li>
                 {/each}
@@ -1232,81 +1341,74 @@
             {/if}
           {/each}
         </div>
-        <button class="btn btn-primary open" onclick={() => void openPage(card.id)}>{t("graph.open")}</button>
+
+        <div class="insp-foot">
+          <button class="btn btn-primary open" onclick={() => void openPage(card.id)}>
+            <Icon name="external-link" size={13} />
+            {t("graph.open")}
+          </button>
+        </div>
       </aside>
     {/if}
 
     {#if hovered !== null && hovered !== selected && items[hovered] && !dragging}
       <div class="tip" style={`left:${tip.x}px;top:${tip.y}px`} role="tooltip">
         <strong>{items[hovered].title}</strong>
-        <span>{groups[items[hovered].group]?.label} · {t("graph.degree", { count: items[hovered].near.length })}</span>
+        <span class="mono-num">{groups[items[hovered].group]?.label} · {t("graph.degree", { count: items[hovered].near.length })}</span>
       </div>
     {/if}
   </div>
-
-  {#if graph && graph.nodes.length > 0}
-    <p class="hint">{t("graph.hint")}</p>
-  {/if}
 </div>
 
 <style>
-  .pane {
-    /* Categorical slots 1–3 of the validated reference palette, and a neutral "Other". */
-    --series-1: #2a78d6;
-    --series-2: #eb6834;
-    --series-3: #1baf7a;
-    --series-other: #9a9893;
-    --graph-edge: rgba(107, 106, 104, 0.32);
+  .graph-shell {
+    /* Restrained Swiss categorical slots + neutral graphite edges. */
+    --series-1: var(--c-sky);
+    --series-2: var(--c-clay);
+    --series-3: var(--c-teal);
+    --series-other: #8e8e98;
+    --graph-edge: rgba(17, 17, 19, 0.14);
     height: 100%;
+    width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 32px 40px 20px;
     overflow: hidden;
+    background: var(--bg);
   }
-  :global(:root[data-theme="dark"]) .pane {
-    --series-1: #3987e5;
-    --series-2: #d95926;
-    --series-3: #199e70;
-    --series-other: #75736e;
-    --graph-edge: rgba(196, 195, 192, 0.2);
+  :global(:root[data-theme="dark"]) .graph-shell {
+    --series-1: var(--c-sky);
+    --series-2: var(--c-clay);
+    --series-3: var(--c-teal);
+    --series-other: #686872;
+    --graph-edge: rgba(255, 255, 255, 0.12);
   }
-  .head {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
+
+  .empty-wrap {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    padding: 32px;
   }
-  .head h1 {
-    font-size: var(--fs-3xl);
-    margin: 4px 0 0;
-  }
-  .sub {
-    margin: 6px 0 0;
+  .empty-desc {
+    max-width: 440px;
+    line-height: 1.55;
     color: var(--muted);
-    font-size: var(--fs-sm);
-    font-variant-numeric: tabular-nums;
   }
-  .toggle {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: var(--fs-sm);
-    color: var(--text-soft);
-    cursor: pointer;
-    user-select: none;
+  .err-icon {
+    color: var(--danger);
+    border-color: var(--danger-border);
+    background: var(--danger-soft);
+  }
+  .err-msg {
+    color: var(--danger);
+    max-width: 440px;
   }
 
   .stage {
     position: relative;
     flex: 1;
     min-height: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background:
-      radial-gradient(circle, color-mix(in srgb, var(--muted) 16%, transparent) 1px, transparent 1.2px) 0 0 / 22px 22px,
-      var(--surface);
+    background: var(--bg);
     overflow: hidden;
   }
   .stage.hidden {
@@ -1326,55 +1428,113 @@
     display: block;
   }
   .surface:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--accent);
-    border-radius: var(--radius-lg);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
   }
 
-  /* Floating controls sit on the surface, never over the middle of the picture. */
-  .toolbar {
+  /* ---- Whisper-Quiet Floating Top-Left HUD Bar ---- */
+  .hud-top-left {
     position: absolute;
-    top: 12px;
-    left: 12px;
-    z-index: 3;
-    width: min(300px, calc(100% - 120px));
+    top: 14px;
+    left: 14px;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    max-width: calc(100% - 28px);
+  }
+  .hud-top-left.beside {
+    max-width: calc(100% - 340px);
+  }
+  .hud-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 4px 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+  }
+  .hud-sep {
+    width: 1px;
+    height: 16px;
+    background: var(--border);
+    flex: none;
+  }
+
+  .search-wrap {
+    position: relative;
+    width: 204px;
+    max-width: 100%;
   }
   .search {
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 34px;
-    padding: 0 10px;
-    border: 1px solid var(--border-strong);
+    height: 26px;
+    padding: 0 7px;
+    border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: var(--bg);
     color: var(--muted);
-    box-shadow: var(--shadow);
+    transition: border-color var(--t-fast) var(--ease-out);
   }
   .search:focus-within {
-    border-color: var(--border-input-hover);
+    border-color: var(--accent);
+    color: var(--text);
   }
   .search input {
     flex: 1;
     min-width: 0;
+    min-height: 0;
+    height: 100%;
+    padding: 0;
     border: 0;
     outline: none;
+    box-shadow: none;
     background: transparent;
     color: var(--text);
     font: inherit;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
+  }
+  .search input:focus {
+    background: transparent;
+    box-shadow: none;
+  }
+  .search-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: var(--radius-xs);
+    color: var(--muted);
+  }
+  .search-clear:hover {
+    background: var(--surface-hover);
+    color: var(--text);
   }
   .matches {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    width: min(300px, calc(100vw - 40px));
     list-style: none;
-    margin: 6px 0 0;
+    margin: 0;
     padding: 4px;
-    max-height: 300px;
+    max-height: 290px;
     overflow: auto;
-    box-shadow: var(--shadow-lg);
+    background: var(--surface);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow);
+    z-index: 10;
   }
   .matches li.none {
     padding: 8px 10px;
     color: var(--muted);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
   }
   .matches button,
   .lists button {
@@ -1384,286 +1544,416 @@
     width: 100%;
     padding: 6px 8px;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-xs);
     background: transparent;
-    color: var(--text);
+    color: var(--text-soft);
     font: inherit;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     text-align: left;
     cursor: pointer;
+    transition: background var(--t-instant) var(--ease-out), color var(--t-instant) var(--ease-out);
   }
   .matches li.active button,
   .matches button:hover,
   .lists button:hover {
-    background: var(--accent-soft);
+    background: var(--surface-hover);
+    color: var(--text);
   }
-  .matches .title,
-  .lists button .ellipsis {
+  .matches .title {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .matches .meta {
     color: var(--muted);
-    font-size: var(--fs-xs);
+    font-size: var(--fs-2xs);
     white-space: nowrap;
   }
 
-  .zoom {
-    position: absolute;
-    right: 12px;
-    bottom: 12px;
-    display: flex;
-    flex-direction: column;
-    padding: 2px;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    box-shadow: var(--shadow);
+  .hud-seg {
+    min-height: 26px;
+  }
+  .hud-seg .seg-btn {
+    height: 20px;
+    padding: 0 8px;
+    font-size: var(--fs-xs);
   }
 
-  .zoom.beside {
-    right: 314px;
+  .hud-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-soft);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
   }
+  .hud-toggle:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+  .hud-toggle.active {
+    background: var(--surface-active);
+    border-color: var(--border);
+    color: var(--text);
+  }
+  .toggle-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    border: 1.5px solid var(--muted);
+    transition: background var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out);
+  }
+  .hud-toggle.active .toggle-dot {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  /* ---- Vitality Legend Strip ---- */
+  .vkey {
+    margin: 0;
+    padding: 4px 10px;
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    font-size: var(--fs-2xs);
+    color: var(--text-soft);
+    animation: vkey-in var(--t-fast) var(--ease-out) backwards;
+  }
+  .vkey li {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .vkey .count {
+    color: var(--muted);
+  }
+  @keyframes vkey-in {
+    from {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+  }
+
+  /* ---- Bottom-Left Folder Island Filter Bar ---- */
   .legend {
     position: absolute;
-    left: 12px;
-    bottom: 12px;
-    max-width: calc(100% - 80px);
+    left: 14px;
+    bottom: 14px;
+    z-index: 3;
+    max-width: calc(100% - 340px);
     list-style: none;
     margin: 0;
-    padding: 4px;
+    padding: 3px;
     display: flex;
     flex-wrap: wrap;
     gap: 2px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     background: var(--surface);
-    box-shadow: var(--shadow);
+    box-shadow: var(--shadow-sm);
     font-size: var(--fs-xs);
+  }
+  .legend.beside {
+    max-width: calc(100% - 650px);
   }
   .legend button,
   .legend .other {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 4px 8px;
-    border: 0;
-    border-radius: 6px;
+    padding: 3px 8px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--text-soft);
     font: inherit;
+    font-size: var(--fs-xs);
   }
   .legend button {
     cursor: pointer;
+    transition: background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), opacity var(--t-fast) var(--ease-out);
   }
   .legend button:hover {
-    background: var(--accent-soft);
+    background: var(--surface-hover);
+    color: var(--text);
   }
   .legend button.on {
-    background: var(--accent-soft);
+    background: var(--surface-active);
+    border-color: var(--border);
     color: var(--text);
     font-weight: 500;
   }
   .legend button.off {
-    opacity: 0.5;
-  }
-  .legend.beside {
-    max-width: calc(100% - 380px);
+    opacity: 0.42;
   }
   .legend .count {
     color: var(--muted);
-    font-variant-numeric: tabular-nums;
+    font-size: var(--fs-2xs);
   }
   .legend .other {
     color: var(--muted);
   }
   .dot {
     flex: none;
-    width: 9px;
-    height: 9px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
   }
   .dot.big {
-    width: 12px;
-    height: 12px;
-    margin-top: 4px;
+    width: 9px;
+    height: 9px;
+    margin-top: 6px;
+  }
+  .dot.hollow {
+    background: transparent !important;
+    box-shadow: inset 0 0 0 1.5px var(--muted);
   }
 
-  .side {
+  /* ---- Floating Bottom-Right Controls & Telemetry Dock ---- */
+  .controls-dock {
     position: absolute;
-    top: 12px;
-    right: 12px;
-    bottom: 12px;
-    width: min(290px, calc(100% - 24px));
+    right: 14px;
+    bottom: 14px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 5px 3px 11px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+    transition: right var(--t-med) var(--ease-out);
+  }
+  .controls-dock.beside {
+    right: 326px;
+  }
+  .telemetry {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-2xs);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .telemetry-sep {
+    opacity: 0.5;
+  }
+  .zoom-readout {
+    color: var(--text);
+    font-weight: 500;
+    min-width: 34px;
+    text-align: right;
+  }
+  .zoom-btns {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  /* ---- Flat Hairline-Structured Contextual Node Inspector ---- */
+  .inspector-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    width: min(312px, 100%);
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 14px;
-    box-shadow: var(--shadow-lg);
-    animation: slide 0.18s ease-out;
+    border-left: 1px solid var(--border);
+    background: var(--bg);
+    animation: slide-in var(--t-fast) var(--ease-out);
   }
-  @keyframes slide {
+  @keyframes slide-in {
     from {
       opacity: 0;
       transform: translateX(8px);
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .side {
+    .inspector-panel {
       animation: none;
     }
   }
-  .side header {
+  .insp-head {
     display: flex;
     align-items: flex-start;
     gap: 10px;
+    padding: 16px 16px 14px;
+    border-bottom: 1px solid var(--border);
   }
   .who {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 6px;
   }
   .who strong {
-    font-family: var(--font-display);
-    font-variation-settings: var(--font-display-settings);
-    font-size-adjust: none;
-    font-size: calc(var(--fs-lg) * var(--display-size-adjust));
-    font-weight: var(--display-weight);
+    font-size: var(--fs-md);
     line-height: 1.25;
     overflow-wrap: anywhere;
   }
-  .who span {
-    color: var(--muted);
-    font-size: var(--fs-xs);
+  .who-chips {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
   }
+  .who-chips .chip {
+    max-width: 170px;
+    font-size: var(--fs-2xs);
+  }
+  .vitality-pill {
+    display: inline-flex;
+    align-items: center;
+  }
+  .insp-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .degree-strip {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-bottom: 1px solid var(--border);
+  }
+  .degree-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 16px;
+  }
+  .degree-cell + .degree-cell {
+    border-left: 1px solid var(--border);
+  }
+  .degree-val {
+    font-size: var(--fs-lg);
+    font-weight: 560;
+    color: var(--text);
+    line-height: 1.2;
+  }
+  .degree-lbl {
+    font-size: var(--fs-2xs);
+    color: var(--muted);
+  }
+
   .lists {
     flex: 1;
     min-height: 0;
-    overflow: auto;
-    margin: 0 -6px;
-    padding: 0 6px;
+    overflow-y: auto;
+    padding: 10px 8px;
   }
-  .lists .eyebrow {
+  .list-heading {
     margin: 10px 0 4px 8px;
+    font-size: var(--fs-2xs);
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .list-heading:first-child {
+    margin-top: 2px;
   }
   .lists ul {
     list-style: none;
     margin: 0;
     padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .lists button .ellipsis {
+    flex: 1;
+    min-width: 0;
+  }
+  .jump-ico {
+    flex: none;
+    color: var(--muted);
+    opacity: 0;
+    transition: opacity var(--t-instant) var(--ease-out);
+  }
+  .lists button:hover .jump-ico {
+    opacity: 1;
+    color: var(--text);
+  }
+  .empty-links {
+    padding: 10px 8px;
   }
   .small {
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
+  }
+  .insp-foot {
+    padding: 12px 16px;
+    border-top: 1px solid var(--border);
   }
   .open {
     width: 100%;
     justify-content: center;
   }
 
+  /* ---- Hover Tooltip ---- */
   .tip {
     position: absolute;
+    z-index: 6;
     display: flex;
     flex-direction: column;
     gap: 2px;
     max-width: 260px;
-    padding: 6px 10px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    box-shadow: var(--shadow-lg);
-    font-size: var(--fs-sm);
-    pointer-events: none;
-  }
-  .tip span {
-    color: var(--muted);
-    font-size: var(--fs-xs);
-  }
-  .arranging {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--fs-sm);
-  }
-  .hint {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--fs-xs);
-  }
-  .muted {
-    color: var(--muted);
-  }
-  .empty {
-    padding: 24px;
-  }
-  .empty p {
-    margin: 0 0 6px;
-  }
-  .head-tools .seg-btn {
-    width: auto;
-    padding: 0 10px;
-    font-size: var(--fs-xs);
-  }
-  .head-tools {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    flex-wrap: wrap;
-  }
-  /* With vitality tinting the folder legend only names islands, so its dots are outlines. */
-  .dot.hollow {
-    background: transparent !important;
-    box-shadow: inset 0 0 0 1.5px var(--muted);
-  }
-  .vkey {
-    position: absolute;
-    top: 54px;
-    left: 12px;
-    z-index: 1;
-    max-width: calc(100% - 24px);
-    margin: 0;
-    padding: 6px 10px;
-    list-style: none;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 12px;
+    padding: 6px 9px;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm);
     background: var(--surface);
     box-shadow: var(--shadow);
     font-size: var(--fs-xs);
-    color: var(--text-soft);
-    animation: vkey-in var(--t-enter) var(--ease-out) backwards;
+    pointer-events: none;
   }
-  .vkey.beside {
-    max-width: calc(100% - 326px);
+  .tip strong {
+    font-weight: 560;
+    color: var(--text);
   }
-  .vkey li {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .vkey .count {
+  .tip span {
     color: var(--muted);
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
     font-size: var(--fs-2xs);
   }
-  @keyframes vkey-in {
-    from {
-      opacity: 0;
-      transform: translateY(-4px);
-    }
-  }
-  .who .who-meta {
+  .arranging {
+    position: absolute;
+    inset: 0;
     display: flex;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--fs-sm);
+    pointer-events: none;
+  }
+
+  @media (max-width: 780px) {
+    .hud-top-left.beside,
+    .legend.beside {
+      max-width: calc(100% - 28px);
+    }
+    .controls-dock.beside {
+      right: 14px;
+    }
+    .telemetry {
+      display: none;
+    }
   }
 </style>

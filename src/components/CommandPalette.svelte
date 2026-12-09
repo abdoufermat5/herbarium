@@ -182,7 +182,7 @@
         group,
         label: t("palette.plantPath"),
         kbd: "P",
-        icon: "leaf",
+        icon: "tree-structure",
         run: () => openPlantPath(),
       },
       {
@@ -330,7 +330,7 @@
           key: "page-plant-path",
           group: pg,
           label: t("palette.plantPathFromPage"),
-          icon: "leaf",
+          icon: "tree-structure",
           run: () => openPlantPath({ pages: [page.id] }),
         },
         {
@@ -419,6 +419,8 @@
     return list;
   });
 
+  const now = Date.now();
+
   const pageItems = $derived.by<Item[]>(() => {
     const query = needle;
     const source: PageMeta[] = query
@@ -430,12 +432,6 @@
       key: `page-${p.id}`,
       group: t("palette.pages"),
       label: p.title || t("common.untitled"),
-      hint: [
-        p.folder ? `▸ ${p.folder}` : null,
-        p.tags.slice(0, 3).map((tag) => `#${tag}`).join(" ") || null,
-      ]
-        .filter(Boolean)
-        .join("   "),
       icon: "file-text" as IconName,
       page: p,
       run: () => openPage(p.id),
@@ -568,7 +564,7 @@
 >
   <div class="palette" role="dialog" aria-modal="true" aria-label={t("palette.label")}>
     <div class="p-search">
-      <Icon name="search" size={16} />
+      <span class="p-search-icon" aria-hidden="true"><Icon name="search" size={16} /></span>
       <input
         bind:this={inputEl}
         bind:value={q}
@@ -603,12 +599,22 @@
           <Icon name="x" size={13} />
         </button>
       {/if}
+      <button
+        type="button"
+        class="p-esc"
+        aria-label={t("common.close")}
+        title={t("common.close")}
+        onmousedown={(e) => e.preventDefault()}
+        onclick={() => (app.paletteOpen = false)}
+      >
+        <kbd class="kbd">ESC</kbd>
+      </button>
     </div>
 
     <div class="p-list" id="palette-list" role="listbox" aria-label={t("palette.results")}>
       {#each items as item, i (item.key)}
         {#if i === 0 || items[i - 1].group !== item.group}
-          <div class="p-group eyebrow" role="presentation">{item.group}</div>
+          <div class="p-group" class:first={i === 0} role="presentation">{item.group}</div>
         {/if}
         <div
           id={`palette-item-${i}`}
@@ -636,7 +642,7 @@
             {:else if item.page}
               <VitalityLeaf meta={item.page} size={14} />
             {:else}
-              <Icon name={item.icon} size={15} />
+              <Icon name={item.icon} size={14} />
             {/if}
           </span>
           <span class="p-label ellipsis">
@@ -644,7 +650,22 @@
               {#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}
             {/each}
           </span>
-          {#if item.kbd}
+          {#if item.page}
+            <span class="p-meta">
+              {#if item.page.nextReview && item.page.nextReview <= now}
+                <span class="chip chip-warn p-due">{t("due.now")}</span>
+              {/if}
+              {#if item.page.folder}
+                <span class="p-folder ellipsis">
+                  <Icon name="folder" size={11} />
+                  <span class="ellipsis">{item.page.folder}</span>
+                </span>
+              {/if}
+              {#each item.page.tags.slice(0, 2) as tag (tag)}
+                <span class="p-tag ellipsis">#{tag}</span>
+              {/each}
+            </span>
+          {:else if item.kbd}
             <kbd class="kbd p-kbd">{item.kbd}</kbd>
           {:else if item.hint}
             <span class="p-hint ellipsis">{item.hint}</span>
@@ -659,9 +680,16 @@
     </div>
 
     <div class="p-foot">
-      <span><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> {t("palette.navigate")}</span>
-      <span><kbd class="kbd">↵</kbd> {t("palette.openKey")}</span>
-      <span><kbd class="kbd">esc</kbd> {t("palette.closeKey")}</span>
+      <div class="p-legend">
+        <span><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> {t("palette.navigate")}</span>
+        <span class="p-dot" aria-hidden="true">·</span>
+        <span><kbd class="kbd">↵</kbd> {t("palette.openKey")}</span>
+        <span class="p-dot" aria-hidden="true">·</span>
+        <span><kbd class="kbd">Esc</kbd> {t("palette.closeKey")}</span>
+      </div>
+      {#if items.length > 0}
+        <span class="p-count mono-num">{items.length}</span>
+      {/if}
     </div>
   </div>
 </div>
@@ -674,31 +702,36 @@
     display: flex;
     align-items: flex-start;
     justify-content: center;
-    padding: 12vh 24px 24px;
+    padding: 11vh 20px 24px;
     background: var(--scrim);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
     animation: palette-scrim var(--t-fast) var(--ease-out);
   }
   .palette {
-    width: 580px;
-    max-width: 100%;
-    max-height: min(460px, 74vh);
+    position: relative;
+    width: min(600px, 92vw);
+    max-height: min(490px, 76vh);
     display: flex;
     flex-direction: column;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
     box-shadow: var(--shadow-lg);
     overflow: hidden;
-    animation: palette-in 160ms var(--ease-out);
+    animation: palette-in 130ms var(--ease-out);
   }
+
   .p-search {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 14px 16px;
+    padding: 12px 14px 12px 16px;
     border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .p-search-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
     color: var(--muted);
   }
   .p-search input {
@@ -714,7 +747,7 @@
     box-shadow: none;
   }
   .p-spin {
-    color: var(--muted);
+    color: var(--muted-strong);
   }
   .p-clear {
     flex: none;
@@ -729,8 +762,18 @@
       color var(--t-fast) var(--ease-out);
   }
   .p-clear:hover {
-    background: var(--sunken);
+    background: var(--surface-hover);
     color: var(--text);
+  }
+  .p-esc {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    opacity: 0.85;
+    transition: opacity var(--t-fast) var(--ease-out);
+  }
+  .p-esc:hover {
+    opacity: 1;
   }
 
   .p-list {
@@ -740,55 +783,55 @@
     padding: 6px;
   }
   .p-group {
-    padding: 10px 10px 4px;
+    padding: 9px 10px 4px;
+    margin-top: 4px;
+    border-top: 1px solid var(--border-subtle);
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .p-group.first {
+    margin-top: 0;
+    padding-top: 5px;
+    border-top: none;
   }
   .p-item {
     position: relative;
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 7px 10px 7px 12px;
+    min-height: 34px;
+    padding: 6px 10px;
     border-radius: var(--radius-sm);
     cursor: pointer;
     color: var(--text-soft);
     transition:
-      background-color 80ms var(--ease-out),
-      color var(--t-fast) var(--ease-out);
-  }
-  /* The active edge: a hairline that grows from the middle of the row. */
-  .p-item::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 6px;
-    bottom: 6px;
-    width: 2px;
-    border-radius: 1px;
-    background: var(--leaf);
-    transform: scaleY(0);
-    transform-origin: center;
-    transition: transform var(--t-fast) var(--ease-out);
+      background-color var(--t-instant) var(--ease-out),
+      color var(--t-instant) var(--ease-out);
   }
   .p-item.active {
-    background: var(--sunken);
+    background: var(--surface-active);
     color: var(--text);
-  }
-  .p-item.active::before {
-    transform: scaleY(1);
   }
   .p-icon {
     flex: none;
     display: grid;
     place-items: center;
+    width: 18px;
+    color: var(--muted);
+    transition: color var(--t-instant) var(--ease-out);
+  }
+  .p-item.active .p-icon {
+    color: var(--text);
   }
   .p-label {
     flex: 1;
     min-width: 0;
-    font-size: var(--fs-base);
+    font-size: var(--fs-sm);
     font-weight: 500;
   }
   .p-label mark {
-    background: var(--warn-soft);
+    background: var(--accent-soft);
     color: var(--text);
     border-radius: 2px;
     padding: 0 2px;
@@ -797,9 +840,53 @@
   .p-kbd {
     flex: none;
   }
+  .p-meta {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 52%;
+    min-width: 0;
+  }
+  .p-due {
+    flex: none;
+    padding: 1px 6px;
+    font-size: 10px;
+  }
+  .p-folder {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 140px;
+    padding: 1px 6px;
+    border-radius: var(--radius-xs);
+    background: var(--sunken);
+    color: var(--muted-strong);
+    font-size: var(--fs-2xs);
+  }
+  .p-tag {
+    max-width: 90px;
+    padding: 1px 5px;
+    border-radius: var(--radius-xs);
+    background: var(--raised);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-variation-settings: var(--font-mono-settings);
+    font-size: 10.5px;
+  }
+  .p-item.active .p-folder {
+    background: var(--surface);
+    color: var(--text-soft);
+  }
+  .p-item.active .p-tag {
+    background: var(--surface);
+    border-color: var(--border-strong);
+    color: var(--text-soft);
+  }
   .p-hint {
     flex: none;
-    max-width: 45%;
+    max-width: 44%;
     font-size: var(--fs-xs);
     color: var(--muted);
   }
@@ -807,7 +894,7 @@
     color: var(--text-soft);
   }
   .p-empty {
-    padding: 22px 12px;
+    padding: 28px 16px;
     text-align: center;
     font-size: var(--fs-sm);
     color: var(--muted);
@@ -815,18 +902,32 @@
 
   .p-foot {
     display: flex;
-    flex-wrap: wrap;
-    gap: 14px;
-    padding: 9px 14px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 14px;
     border-top: 1px solid var(--border);
     background: var(--raised);
-    font-size: var(--fs-xs);
+    font-size: var(--fs-2xs);
     color: var(--muted);
   }
-  .p-foot span {
+  .p-legend {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .p-legend span {
+    display: inline-flex;
     align-items: center;
     gap: 4px;
+  }
+  .p-dot {
+    opacity: 0.45;
+  }
+  .p-count {
+    font-size: var(--fs-2xs);
+    color: var(--muted);
   }
 
   @keyframes palette-scrim {
@@ -837,7 +938,7 @@
   @keyframes palette-in {
     from {
       opacity: 0;
-      transform: scale(0.98) translateY(-4px);
+      transform: scale(0.98) translateY(-5px);
     }
   }
 </style>

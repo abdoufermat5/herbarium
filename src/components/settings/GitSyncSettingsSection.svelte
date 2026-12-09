@@ -101,7 +101,7 @@
     </div>
   {:else if status && !status.initialized}
     <SettingRow title={t("settings.git.status")} hint={t("settings.git.notInit")}>
-      <span class="git-badge muted">{t("settings.git.notInit")}</span>
+      <span class="chip chip-muted">{t("settings.git.notInit")}</span>
     </SettingRow>
     <SettingRow title={t("settings.git.remote")} stacked>
       <form
@@ -146,15 +146,15 @@
         </span>
       {/if}
       {#if status.dirtyCount > 0}
-        <span class="git-badge dirty">{t("settings.git.changes", { count: status.dirtyCount })}</span>
+        <span class="chip chip-warn mono-num">{t("settings.git.changes", { count: status.dirtyCount })}</span>
       {:else}
-        <span class="git-badge clean">{t("settings.git.clean")}</span>
+        <span class="chip chip-ok">{t("settings.git.clean")}</span>
       {/if}
       {#if status.ahead > 0}
-        <span class="git-pill">↑{status.ahead}</span>
+        <span class="git-pill mono-num">↑{status.ahead}</span>
       {/if}
       {#if status.behind > 0}
-        <span class="git-pill">↓{status.behind}</span>
+        <span class="git-pill mono-num">↓{status.behind}</span>
       {/if}
     </div>
 
@@ -202,8 +202,8 @@
   .git-unavailable {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 18px 24px;
+    gap: 9px;
+    padding: 14px 0;
     font-size: var(--fs-sm);
     color: var(--muted);
   }
@@ -212,52 +212,31 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 12px 24px;
+    padding: 12px 0;
   }
   .git-pill {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 2px 8px;
+    padding: 2px 7px;
     border: 1px solid var(--border);
-    border-radius: 999px;
+    border-radius: var(--radius-xs);
     background: var(--sunken);
-    color: var(--text-soft);
+    color: var(--text);
     font-family: var(--mono);
     font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-xs);
-  }
-  .git-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 9px;
-    border-radius: 999px;
-    font-size: var(--fs-xs);
-    font-weight: 500;
-  }
-  .git-badge.clean {
-    background: var(--leaf-soft);
-    color: var(--leaf);
-  }
-  .git-badge.dirty {
-    background: var(--warn-soft);
-    color: var(--warn);
-  }
-  .git-badge.muted {
-    background: var(--sunken);
-    color: var(--muted);
+    font-size: var(--fs-2xs);
   }
   .git-form {
     display: flex;
     gap: 8px;
     align-items: center;
     width: 100%;
-    max-width: 540px;
+    max-width: 560px;
   }
   .git-form input {
     flex: 1;
     min-width: 0;
-    background: var(--surface);
     font-family: var(--mono);
     font-variation-settings: var(--font-mono-settings);
     font-size: var(--fs-xs);
@@ -266,13 +245,13 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 14px 24px;
-    font-size: var(--fs-sm);
-    color: var(--leaf);
+    padding: 12px 0;
+    font-size: var(--fs-xs);
+    color: var(--ok);
   }
   .git-error {
-    padding: 14px 24px;
-    font-size: var(--fs-sm);
+    padding: 12px 0;
+    font-size: var(--fs-xs);
     color: var(--danger);
     overflow-wrap: anywhere;
   }

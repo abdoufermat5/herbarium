@@ -63,16 +63,22 @@
 
 <SettingsSection id="settings-editor" title={t("settings.editor")}>
   <div class="sample-row">
-    <pre
-      class="sample"
-      aria-hidden="true"
-      style:font-family={prefs.editorFont === "system"
-        ? "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-        : "var(--mono)"}
-      style:font-size="{prefs.editorFontSize}px"
-      style:line-height={prefs.editorLineHeight}
-      style:tab-size={prefs.editorTabSize}
-      style:white-space={prefs.editorWrap ? "pre-wrap" : "pre"}>{SAMPLE}</pre>
+    <div class="sample-frame">
+      <div class="sample-bar" aria-hidden="true">
+        <span class="sample-file">index.html</span>
+        <span class="sample-meta mono-num">{prefs.editorFontSize}px · {prefs.editorTabSize}sp</span>
+      </div>
+      <pre
+        class="sample"
+        aria-hidden="true"
+        style:font-family={prefs.editorFont === "system"
+          ? "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          : "var(--mono)"}
+        style:font-size="{prefs.editorFontSize}px"
+        style:line-height={prefs.editorLineHeight}
+        style:tab-size={prefs.editorTabSize}
+        style:white-space={prefs.editorWrap ? "pre-wrap" : "pre"}>{SAMPLE}</pre>
+    </div>
   </div>
 
   <SettingRow title={t("settings.editor.font")} hint={t("settings.editor.fontHint")}>
@@ -184,30 +190,46 @@
 
 <style>
   .command {
-    height: 36px;
+    height: 32px;
     font-family: var(--mono);
     font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
   }
   .sample-row {
-    padding: 20px 28px;
+    padding: 14px 0;
+  }
+  .sample-frame {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--sunken);
+    overflow: hidden;
+  }
+  .sample-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    background: var(--raised);
+    border-bottom: 1px solid var(--border);
+    font-size: var(--fs-2xs);
+    color: var(--muted);
+  }
+  .sample-file {
+    font-family: var(--mono);
+    font-variation-settings: var(--font-mono-settings);
+    color: var(--text-soft);
+  }
+  .sample-meta {
+    margin-left: auto;
+    color: var(--muted);
   }
   .sample {
     margin: 0;
-    padding: 14px 16px;
+    padding: 12px 14px;
     max-width: 100%;
     overflow-x: auto;
-    background: var(--raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
     color: var(--text);
     overflow-wrap: anywhere;
     font-variation-settings: var(--font-mono-settings);
-  }
-
-  @container settings (max-width: 560px) {
-    .sample-row {
-      padding: 18px 20px;
-    }
   }
 </style>

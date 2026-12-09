@@ -232,23 +232,34 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 14px;
-    height: 14px;
+    width: 15px;
+    height: 15px;
     color: var(--muted);
+    transition: color var(--t-instant) var(--ease-out);
   }
 
   .dropdown-item:hover .dropdown-icon,
   .dropdown-item.highlighted .dropdown-icon {
-    color: currentColor;
+    color: var(--text);
   }
 
-  .dropdown-item.danger {
+  .dropdown-item.active .dropdown-icon {
+    color: var(--text);
+  }
+
+  .dropdown-item.danger,
+  .dropdown-item.danger .dropdown-icon {
     color: var(--danger);
   }
 
   .dropdown-item.danger:hover,
   .dropdown-item.danger.highlighted {
     background: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  .dropdown-item.danger:hover .dropdown-icon,
+  .dropdown-item.danger.highlighted .dropdown-icon {
     color: var(--danger);
   }
 </style>

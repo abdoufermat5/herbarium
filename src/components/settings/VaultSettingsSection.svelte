@@ -274,8 +274,11 @@
 
 <SettingsSection id="settings-vault" title={t("settings.vault")} note={t("settings.vaultHint")}>
   <div class="vault-path">
-    <span>{t("settings.vaultPath")}</span>
-    <code>{current ?? "—"}</code>
+    <span class="vault-path-label">{t("settings.vaultPath")}</span>
+    <div class="path-box">
+      <Icon name="folder" size={14} />
+      <code>{current ?? "—"}</code>
+    </div>
   </div>
   <SettingRow title={t("settings.vaultReveal")} hint={t("settings.vaultRevealHint")}>
     <button class="btn" onclick={revealVaultNow}>
@@ -303,7 +306,7 @@
   </SettingRow>
   <SettingRow title={t("export.site")} hint={t("export.siteHint")}>
     <button class="btn" onclick={() => void publishSite(null)}>
-      <Icon name="upload" size={13} />
+      <Icon name="globe" size={13} />
       {t("export.siteAction")}
     </button>
   </SettingRow>
@@ -316,6 +319,7 @@
   </SettingRow>
   <SettingRow title={t("settings.rescan")} hint={t("settings.rescanHint")}>
     <button class="btn rescan" disabled={scanning} onclick={rescan}>
+      {#if scanning}<span class="spinner" aria-hidden="true"></span>{:else}<Icon name="refresh-cw" size={13} />{/if}
       {scanning ? t("settings.rescanning") : t("settings.rescanNow")}
     </button>
   </SettingRow>
@@ -332,20 +336,22 @@
     {:else}
       <ul class="recent-list">
         {#each recent as path (path)}
-          <li class="recent-item">
+          <li class="recent-item" class:active={path === current}>
             <button
               class="recent-open"
               disabled={path === current || !!busy}
               onclick={() => openRecent(path)}
               title={path}
             >
-              <Icon name="folder" size={13} />
+              <span class="recent-icon" class:active={path === current}>
+                <Icon name="folder" size={13} />
+              </span>
               <span class="recent-path">{path}</span>
-              {#if path === current}<span class="badge">{t("settings.recentCurrent")}</span>{/if}
+              {#if path === current}<span class="chip">{t("settings.recentCurrent")}</span>{/if}
             </button>
             {#if path !== current}
               <button
-                class="btn btn-icon btn-sm"
+                class="btn btn-icon btn-ghost btn-sm"
                 aria-label={t("settings.recentRemove", { path })}
                 title={t("settings.recentRemove", { path })}
                 onclick={() => removeRecent(path)}
@@ -424,6 +430,7 @@
       <div class="render-input-row">
         <input
           type="url"
+          class="mono-input"
           bind:value={urlDraft}
           placeholder="https://kroki.example.com"
           aria-label={t("settings.diagramServerUrl")}
@@ -458,7 +465,7 @@
       <div class="render-preset">
         <button
           type="button"
-          class="btn btn-sm btn-ghost"
+          class="btn btn-sm btn-subtle"
           disabled={renderSaving || renderTesting}
           onclick={() => { urlDraft = "https://kroki.io"; }}
         >
@@ -478,40 +485,63 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 20px 28px;
+    padding: 14px 0;
   }
-  .vault-path span {
-    font-size: var(--fs-2xs);
+  .vault-path-label {
+    font-size: var(--fs-xs);
+    font-weight: 500;
     color: var(--muted);
   }
-  .vault-path code {
+  .path-box {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 11px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--sunken);
+    color: var(--muted);
+  }
+  .path-box :global(svg) {
+    flex: none;
+  }
+  .path-box code {
     font-family: var(--mono);
     font-variation-settings: var(--font-mono-settings);
     font-size: var(--fs-xs);
+    color: var(--text);
     overflow-wrap: anywhere;
+    user-select: all;
   }
   .rescan {
     width: 100%;
-    height: 36px;
+    height: 32px;
   }
 
   .recent {
-    padding: 16px 28px;
+    padding: 10px 0;
   }
   .recent-empty {
+    padding: 4px 0;
     color: var(--muted);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
   }
   .recent-list {
     list-style: none;
+    margin: 0;
+    padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
   }
   .recent-item {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
+    border-radius: var(--radius-sm);
+  }
+  .recent-item.active {
+    background: var(--surface-active);
   }
   .recent-open {
     flex: 1;
@@ -519,25 +549,34 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 10px;
-    border: 1px solid transparent;
+    padding: 7px 9px;
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--text-soft);
     font: inherit;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     text-align: left;
     cursor: pointer;
-    transition: background var(--t-fast) var(--ease-out);
+    transition: background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
   }
   .recent-open:hover:not(:disabled) {
-    background: var(--sunken);
+    background: var(--surface-hover);
+    color: var(--text);
   }
   .recent-open:disabled {
     cursor: default;
+    color: var(--text);
+  }
+  .recent-icon {
+    flex: none;
+    display: inline-flex;
     color: var(--muted);
   }
+  .recent-icon.active {
+    color: var(--text);
+  }
   .recent-path {
+    flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -546,56 +585,49 @@
     font-variation-settings: var(--font-mono-settings);
     font-size: var(--fs-xs);
   }
-  .badge {
-    flex: none;
-    padding: 2px 7px;
-    border-radius: 999px;
-    background: var(--leaf-soft);
-    color: var(--leaf);
-    font-size: var(--fs-2xs);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
 
   .create {
     display: flex;
     gap: 8px;
     width: 100%;
-    max-width: 420px;
+    max-width: 440px;
   }
   .create input {
     flex: 1;
     min-width: 0;
-    background: var(--surface);
   }
 
   .net-error {
-    padding: 14px 28px;
+    padding: 10px 0;
     color: var(--danger);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     overflow-wrap: anywhere;
   }
   .render-form {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
     width: 100%;
-    max-width: 540px;
   }
   .render-input-row {
     display: flex;
     gap: 8px;
     align-items: center;
+    flex-wrap: wrap;
   }
   .render-input-row input {
-    flex: 1;
+    flex: 1 1 240px;
     min-width: 0;
-    background: var(--surface);
+  }
+  .mono-input {
+    font-family: var(--mono);
+    font-variation-settings: var(--font-mono-settings);
+    font-size: var(--fs-xs);
   }
   .render-preset {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     flex-wrap: wrap;
   }
   .render-preset-note {

@@ -133,7 +133,7 @@
             <Icon name="circle-check" size={16} />
             <div>
               <strong>{t("browser.working", { browser: active.browser })}</strong>
-              <span class="muted small">{t("browser.lastSeen", { when: timeAgo(active.seen!) })}</span>
+              <span class="muted small mono-num">{t("browser.lastSeen", { when: timeAgo(active.seen!) })}</span>
               <p class="small muted">{t("browser.workingHelp")}</p>
             </div>
           </div>
@@ -200,15 +200,17 @@
 
 <style>
   .wrap {
-    padding: 20px 28px 22px;
+    padding: 16px 0;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 14px;
     align-items: stretch;
   }
   .lead {
     margin: 0;
+    font-size: var(--fs-sm);
     font-weight: 500;
+    color: var(--text);
   }
   .tabs {
     display: flex;
@@ -219,37 +221,39 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    padding: 5px 12px;
-    border: 1px solid var(--border-strong);
-    border-radius: 999px;
-    background: var(--surface);
+    padding: 5px 11px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
     color: var(--text-soft);
     font: inherit;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
+    font-weight: 500;
     cursor: pointer;
     transition:
-      background 0.12s,
-      border-color 0.12s;
+      background var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
   }
   .tab:hover {
-    background: var(--accent-soft);
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
+    color: var(--text);
   }
   .tab.on {
-    border-color: var(--text);
-    background: var(--accent-soft);
+    border-color: var(--border-strong);
+    background: var(--surface-active);
     color: var(--text);
-    font-weight: 500;
   }
   .tab:focus-visible {
-    outline: 2px solid var(--accent-ring);
+    outline: 1.5px solid var(--focus-ring);
     outline-offset: 2px;
   }
   .dot {
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     flex: none;
-    /* Not set up: a hollow ring; filled once connected. */
     border: 1.5px solid var(--muted);
   }
   .dot.ok,
@@ -264,12 +268,12 @@
   }
   .banner {
     display: flex;
-    gap: 12px;
+    gap: 11px;
     align-items: flex-start;
     padding: 12px 14px;
     border: 1px solid var(--border);
-    border-radius: var(--radius, 8px);
-    background: var(--surface);
+    border-radius: var(--radius);
+    background: var(--sunken);
   }
   .banner > :global(svg) {
     flex: none;
@@ -282,12 +286,16 @@
     gap: 4px;
     min-width: 0;
   }
+  .banner strong {
+    font-size: var(--fs-sm);
+    font-weight: 560;
+  }
   .banner .btn {
     margin-top: 6px;
   }
   .banner.ok {
     background: var(--ok-soft);
-    border-color: transparent;
+    border-color: var(--ok-border);
   }
   .banner.ok > :global(svg) {
     color: var(--ok);
@@ -310,7 +318,7 @@
     font-weight: 500;
   }
   .steps {
-    margin: 0;
+    margin: 2px 0 0;
     padding: 0;
     list-style: none;
     counter-reset: step;
@@ -325,8 +333,12 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 6px;
-    padding: 0 0 18px 36px;
-    transition: opacity 0.15s;
+    padding: 0 0 18px 32px;
+    transition: opacity var(--t-fast) var(--ease-out);
+  }
+  .steps > li > strong {
+    font-size: var(--fs-sm);
+    font-weight: 560;
   }
   .steps > li:last-child {
     padding-bottom: 0;
@@ -335,39 +347,41 @@
   .steps > li:not(:last-child)::after {
     content: "";
     position: absolute;
-    left: 11px;
-    top: 26px;
+    left: 10px;
+    top: 24px;
     bottom: 4px;
     width: 1px;
     background: var(--border);
   }
   .steps > li.off {
-    opacity: 0.5;
+    opacity: 0.45;
   }
   .steps > li::before {
     content: counter(step);
     position: absolute;
     left: 0;
-    top: -1px;
-    width: 23px;
-    height: 23px;
+    top: 0;
+    width: 21px;
+    height: 21px;
     display: grid;
     place-items: center;
     border: 1px solid var(--border-strong);
     border-radius: 50%;
-    background: var(--surface);
-    color: var(--text-soft);
-    font-size: var(--fs-xs);
-    font-weight: 600;
+    background: var(--bg);
+    color: var(--muted-strong);
+    font-family: var(--mono);
+    font-variation-settings: var(--font-mono-settings);
+    font-size: var(--fs-2xs);
+    font-weight: 500;
   }
   .steps > li.current::before {
     border-color: var(--text);
     background: var(--text);
-    color: var(--surface);
+    color: var(--bg);
   }
   .steps > li.done::before {
     content: "✓";
-    border-color: transparent;
+    border-color: var(--ok-border);
     background: var(--ok-soft);
     color: var(--ok);
   }
@@ -385,17 +399,22 @@
     background: none;
     color: var(--text-soft);
     font: inherit;
-    font-size: var(--fs-sm);
-    text-decoration: underline;
-    text-underline-offset: 2px;
+    font-size: var(--fs-xs);
+    font-weight: 500;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
+  }
+  .link:hover {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
   .small {
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     margin: 0;
+    line-height: 1.45;
   }
   .muted {
     color: var(--muted);

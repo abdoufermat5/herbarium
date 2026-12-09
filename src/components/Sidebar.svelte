@@ -33,6 +33,7 @@
     refreshAll,
     reloadPages,
     showFolder,
+    showTag,
     switchVault,
     toast,
   } from "../lib/state.svelte";
@@ -50,6 +51,8 @@
   import ContextMenu from "./ContextMenu.svelte";
   import DropdownMenu, { type DropdownMenuItem } from "./DropdownMenu.svelte";
   import PathTree from "./PathTree.svelte";
+
+  let { onshortcuts }: { onshortcuts?: () => void } = $props();
 
   interface Branch {
     name: string;
@@ -130,7 +133,7 @@
 
   /* ------------------------------------------------------ section folding */
 
-  type Section = "paths" | "saved" | "files";
+  type Section = "paths" | "saved" | "files" | "tags";
   const SECTIONS_KEY = "herbarium.sidebarSections";
 
   function loadFolded(): Set<Section> {
@@ -142,6 +145,36 @@
   }
 
   let folded = $state(loadFolded());
+
+  /* ------------------------------------------------------------------ tags */
+
+  const VISIBLE_TAGS = 8;
+  let tagsExpanded = $state(false);
+  let tagQuery = $state("");
+
+  const sortedTags = $derived(
+    [...app.tags].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag)),
+  );
+
+  const visibleTags = $derived.by(() => {
+    if (tagsExpanded) {
+      const q = tagQuery.trim().toLowerCase();
+      return q ? sortedTags.filter((tg) => tg.tag.toLowerCase().includes(q)) : sortedTags;
+    }
+    const top = sortedTags.slice(0, VISIBLE_TAGS);
+    if (app.tagFilter && !top.some((tg) => tg.tag === app.tagFilter)) {
+      const active = sortedTags.find((tg) => tg.tag === app.tagFilter);
+      if (active) return [...top.slice(0, VISIBLE_TAGS - 1), active];
+    }
+    return top;
+  });
+
+  const hiddenTagCount = $derived(Math.max(0, sortedTags.length - visibleTags.length));
+
+  function collapseTags() {
+    tagsExpanded = false;
+    tagQuery = "";
+  }
 
   function toggleSection(section: Section) {
     const next = new Set(folded);
@@ -698,11 +731,19 @@
         onclick: () => toggleFolder(path),
       },
       { divider: true },
-      { id: "look", label: t("look.menu"), icon: "leaf", onclick: () => (app.lookEdit = { kind: "folder", key: path }) },
+      { id: "look", label: t("look.menu"), icon: "sparkle", onclick: () => (app.lookEdit = { kind: "folder", key: path }) },
       { id: "publish", label: t("export.siteFolder"), icon: "upload", onclick: () => void publishSite(path) },
       { id: "move", label: t("folderPicker.move"), icon: "folder", onclick: () => void moveFolder(row) },
       { id: "rename", label: t("sidebar.rename"), icon: "folder", shortcut: shortcutHint("renameItem"), onclick: () => startRename(row) },
       { id: "delete", label: t("sidebar.deleteFolder"), icon: "trash-2", danger: true, shortcut: shortcutHint("deleteItem"), onclick: () => void confirmDeleteFolder(path, row.name) },
+    ]);
+  }
+
+  function tagMenu(e: MouseEvent, tag: string) {
+    if (isInputTarget(e)) return;
+    openMenu(e, [
+      { id: "show", label: t("sidebar.showPages"), icon: "files", onclick: () => void showTag(tag) },
+      { id: "look", label: t("look.menu"), icon: "sparkle", onclick: () => (app.lookEdit = { kind: "tag", key: tag }) },
     ]);
   }
 
@@ -1102,41 +1143,60 @@
 
 <aside class="sidebar" class:resizing bind:this={asideEl}>
   <div class="head">
-    {#if vaults.length > 1}
-      <DropdownMenu items={vaultItems} ariaLabel={t("sidebar.switchVault")} class="brand-switch">
-        {#snippet trigger({ open, toggle })}
-          <button
-            class="brand brand-button"
-            class:open
-            aria-haspopup="menu"
-            aria-expanded={open}
-            title={`${t("sidebar.switchVault")} — ${app.config?.vaultPath ?? ""}`}
-            onclick={toggle}
-          >
-            <Logo size={22} />
-            <span class="brand-name ellipsis">{labels[0]}</span>
-            {#if switching}<span class="spinner small"></span>{:else}<Icon name="arrow-up-down" size={12} />{/if}
-          </button>
-        {/snippet}
-      </DropdownMenu>
-    {:else}
-      <div class="brand" title={app.config?.vaultPath ?? ""}>
-        <Logo size={22} />
-        <span class="brand-name ellipsis">{vaultName || "Herbarium"}</span>
+    <div class="workspace-row">
+      {#if vaults.length > 1}
+        <DropdownMenu items={vaultItems} ariaLabel={t("sidebar.switchVault")} class="brand-switch">
+          {#snippet trigger({ open, toggle })}
+            <button
+              class="brand brand-button"
+              class:open
+              aria-haspopup="menu"
+              aria-expanded={open}
+              title={`${t("sidebar.switchVault")} — ${app.config?.vaultPath ?? ""}`}
+              onclick={toggle}
+            >
+              <Logo size={24} />
+              <span class="brand-name ellipsis">{labels[0]}</span>
+              {#if switching}
+                <span class="spinner small"></span>
+              {:else}
+                <span class="brand-chev" aria-hidden="true"><Icon name="arrow-up-down" size={11} /></span>
+              {/if}
+            </button>
+          {/snippet}
+        </DropdownMenu>
+      {:else}
+        <div class="brand" title={app.config?.vaultPath ?? ""}>
+          <Logo size={24} />
+          <span class="brand-name ellipsis">{vaultName || "Herbarium"}</span>
+        </div>
+      {/if}
+
+      <div class="head-actions">
+        <button
+          type="button"
+          class="head-icon-btn"
+          title={t("health.check")}
+          aria-label={t("health.check")}
+          onclick={() => (app.healthOpen = true)}
+        >
+          <Icon name="circle-check" size={14} />
+        </button>
+        <button
+          type="button"
+          class="head-icon-btn"
+          title="{t('import.title')} (I)"
+          aria-label={t("import.title")}
+          onclick={() => (app.importOpen = true)}
+        >
+          <Icon name="plus" size={14} />
+        </button>
       </div>
-    {/if}
-    <button
-      class="search-btn"
-      title="{t('sidebar.search')} · / {t('sidebar.toSearch')} · i {t('sidebar.toImport')}"
-      onclick={() => (app.paletteOpen = true)}>
-      <Icon name="search" size={13} />
-      <span>{t("sidebar.search")}</span>
-      <kbd class="kbd">{modKey("K")}</kbd>
-    </button>
+    </div>
   </div>
 
   <div class="body">
-    <nav class="nav has-ind" aria-label={t("sidebar.library")} use:slideIndicator={navKey}>
+    <nav class="nav primary-nav has-ind" aria-label={t("sidebar.library")} use:slideIndicator={navKey}>
       <span class="slide-ind" aria-hidden="true"></span>
       <button
         class="nav-item"
@@ -1160,6 +1220,9 @@
       >
         <span class="nav-icon"><Icon name="files" size={14} /></span>
         <span class="nav-label ellipsis">{t("sidebar.all")}</span>
+        {#if app.library.length > 0}
+          <span class="nav-count mono-num">{app.library.length}</span>
+        {/if}
       </button>
       <button
         class="nav-item"
@@ -1172,18 +1235,9 @@
         <span class="nav-label ellipsis">{t("sidebar.review")}</span>
         {#if app.dueCount > 0}
           {#key badgeTick}
-            <span class="badge" class:pop={badgeTick > 0}>{app.dueCount}</span>
+            <span class="badge due-badge mono-num" class:pop={badgeTick > 0}>{app.dueCount}</span>
           {/key}
         {/if}
-      </button>
-      <button
-        class="nav-item"
-        class:active={!app.readId && app.view === "graph"}
-        aria-current={!app.readId && app.view === "graph" ? "page" : undefined}
-        onclick={() => void goView("graph")}
-      >
-        <span class="nav-icon"><Icon name="hash" size={14} /></span>
-        <span class="nav-label ellipsis">{t("sidebar.graph")}</span>
       </button>
       <button
         class="nav-item"
@@ -1193,6 +1247,15 @@
       >
         <span class="nav-icon"><Icon name="highlighter" size={14} /></span>
         <span class="nav-label ellipsis">{t("nav.highlights")}</span>
+      </button>
+      <button
+        class="nav-item"
+        class:active={!app.readId && app.view === "graph"}
+        aria-current={!app.readId && app.view === "graph" ? "page" : undefined}
+        onclick={() => void goView("graph")}
+      >
+        <span class="nav-icon"><Icon name="git-branch" size={14} /></span>
+        <span class="nav-label ellipsis">{t("sidebar.graph")}</span>
       </button>
     </nav>
 
@@ -1227,6 +1290,7 @@
               />
             {:else}
               {@const g = pathGrowth(path.id)}
+              {@const pct = g.total > 0 ? Math.min(100, Math.round((g.read / g.total) * 100)) : 0}
               {@const pathTitle = g.mature
                 ? `${t("tree.stage.mature")} · ${path.name}`
                 : path.description || path.name}
@@ -1253,9 +1317,16 @@
                   <span class="path-tree">
                     <PathTree seed={path.id} read={g.read} total={g.total} size={16} detail="mini" animate />
                   </span>
-                  <span class="nav-label ellipsis">{path.name}</span>
-                  <span class="count" class:grown={g.mature} title={g.mature ? t("paths.view.fullyGrown") : undefined}>
-                    {g.read}/{g.total}
+                  <span class="path-meta">
+                    <span class="path-top">
+                      <span class="nav-label ellipsis">{path.name}</span>
+                      <span class="count mono-num" class:grown={g.mature} title={g.mature ? t("paths.view.fullyGrown") : undefined}>
+                        {g.read}/{g.total}
+                      </span>
+                    </span>
+                    <span class="path-bar" aria-hidden="true">
+                      <span class="path-fill" class:grown={g.mature} style:width="{pct}%"></span>
+                    </span>
                   </span>
                 </button>
               </div>
@@ -1273,7 +1344,7 @@
                     onclick={() => void openInPath(path.id, pageId)}
                     oncontextmenu={(e) => pathPageMenu(e, path.id, pageId, i, path.pages.length)}
                   >
-                    <span class="path-num">{i + 1}</span>
+                    <span class="path-num mono-num">{i + 1}</span>
                     <span class="nav-label ellipsis">{title ?? pageId}</span>
                     {#if app.pathProgress[path.id]?.read.includes(pageId)}
                       <span class="path-read" title={t("paths.view.readMark")}><Icon name="check" size={10} /></span>
@@ -1286,48 +1357,13 @@
             {/if}
           {:else}
             <button type="button" class="path-plant-empty" onclick={() => openPlantPath()}>
-              <Icon name="leaf" size={13} />
-              {t("paths.plantFirst")}
+              <Icon name="plus" size={12} />
+              <span>{t("paths.plantFirst")}</span>
             </button>
           {/each}
         </nav>
       {/if}
     </section>
-
-    {#if app.savedSearches.length > 0}
-      <section class="section">
-        <div class="section-head">
-          {@render sectionHead("saved", t("sidebar.savedSearches"))}
-        </div>
-        {#if !folded.has("saved")}
-          <nav class="nav" aria-label={t("sidebar.savedSearches")}>
-            {#each app.savedSearches as s (s.name)}
-              {@const active = !app.readId && app.view === "list" && app.search === s.query}
-              <div class="saved-row">
-                <button
-                  class="nav-item"
-                  class:active
-                  aria-current={active ? "page" : undefined}
-                  title={s.query}
-                  onclick={() => void runSearch(s.query)}
-                >
-                  <span class="nav-icon"><Icon name="search" size={13} /></span>
-                  <span class="nav-label ellipsis">{s.name}</span>
-                </button>
-                <button
-                  class="tool saved-remove"
-                  title={t("sidebar.removeSearch", { name: s.name })}
-                  aria-label={t("sidebar.removeSearch", { name: s.name })}
-                  onclick={() => void deleteSavedSearch(s.name)}
-                >
-                  <Icon name="x" size={12} />
-                </button>
-              </div>
-            {/each}
-          </nav>
-        {/if}
-      </section>
-    {/if}
 
     <section
       class="section files"
@@ -1379,29 +1415,151 @@
         {/if}
       {/if}
     </section>
+
+    {#if app.savedSearches.length > 0}
+      <section class="section">
+        <div class="section-head">
+          {@render sectionHead("saved", t("sidebar.savedSearches"))}
+        </div>
+        {#if !folded.has("saved")}
+          <nav class="nav" aria-label={t("sidebar.savedSearches")}>
+            {#each app.savedSearches as s (s.name)}
+              {@const active = !app.readId && app.view === "list" && app.search === s.query}
+              <div class="saved-row">
+                <button
+                  class="nav-item"
+                  class:active
+                  aria-current={active ? "page" : undefined}
+                  title={s.query}
+                  onclick={() => void runSearch(s.query)}
+                >
+                  <span class="nav-icon"><Icon name="search" size={13} /></span>
+                  <span class="nav-label ellipsis">{s.name}</span>
+                </button>
+                <button
+                  class="tool saved-remove"
+                  title={t("sidebar.removeSearch", { name: s.name })}
+                  aria-label={t("sidebar.removeSearch", { name: s.name })}
+                  onclick={() => void deleteSavedSearch(s.name)}
+                >
+                  <Icon name="x" size={12} />
+                </button>
+              </div>
+            {/each}
+          </nav>
+        {/if}
+      </section>
+    {/if}
+
+    {#if app.tags.length > 0}
+      <section class="section">
+        <div class="section-head">
+          {@render sectionHead("tags", t("sidebar.tags"))}
+          {#if !folded.has("tags") && tagsExpanded}
+            <button type="button" class="tags-toggle-head" onclick={collapseTags}>
+              {t("sidebar.tagsLess")}
+            </button>
+          {:else}
+            <span class="section-count mono-num">{app.tags.length}</span>
+          {/if}
+        </div>
+        {#if !folded.has("tags")}
+          {#if tagsExpanded}
+            <div class="tag-filter-wrap">
+              <Icon name="search" size={11} />
+              <input
+                type="search"
+                class="tag-filter"
+                bind:value={tagQuery}
+                placeholder={t("sidebar.tagsFilter")}
+                aria-label={t("sidebar.tagsFilter")}
+                onkeydown={(e) => {
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    if (tagQuery) tagQuery = "";
+                    else collapseTags();
+                  }
+                }}
+              />
+            </div>
+          {/if}
+          <div class="tag-cloud" class:expanded={tagsExpanded} role="list" aria-label={t("sidebar.tags")}>
+            {#each visibleTags as tg (tg.tag)}
+              {@const active = !app.readId && app.view === "list" && app.tagFilter === tg.tag}
+              {@const tagColor = app.appearance.tags[tg.tag]}
+              <button
+                type="button"
+                class="tag-pill"
+                class:active
+                data-color={tagColor ?? undefined}
+                aria-pressed={active}
+                title={`#${tg.tag} (${tg.count})`}
+                onclick={() => void (active ? clearFilters() : showTag(tg.tag))}
+                oncontextmenu={(e) => tagMenu(e, tg.tag)}
+              >
+                <span class="tag-dot" aria-hidden="true"></span>
+                <span class="tag-name ellipsis">{tg.tag}</span>
+                <span class="tag-count mono-num">{tg.count}</span>
+              </button>
+            {:else}
+              <span class="tags-empty">{t("sidebar.tagsEmpty")}</span>
+            {/each}
+            {#if !tagsExpanded && hiddenTagCount > 0}
+              <button
+                type="button"
+                class="tag-pill tag-more"
+                onclick={() => (tagsExpanded = true)}
+              >
+                {t("sidebar.tagsMore", { count: hiddenTagCount })}
+              </button>
+            {/if}
+          </div>
+        {/if}
+      </section>
+    {/if}
   </div>
 
-  <div class="foot has-ind" use:slideIndicator={navKey}>
-    <span class="slide-ind" aria-hidden="true"></span>
+  <div class="foot">
     <button
-      class="foot-btn"
-      class:active={!app.readId && app.view === "settings"}
-      aria-current={!app.readId && app.view === "settings" ? "page" : undefined}
-      title="{t('settings.title')} ({modKey(',')})"
-      onclick={() => void goView("settings")}
+      type="button"
+      class="dock-btn"
+      title="{t('import.title')} (I)"
+      aria-label={t("import.title")}
+      onclick={() => (app.importOpen = true)}
     >
-      <Icon name="settings" size={14} />
-      <span class="ellipsis">{t("settings.title")}</span>
+      <Icon name="upload" size={14} />
+      <span class="ellipsis">{t("import.title")}</span>
     </button>
     <button
-      class="foot-btn"
+      type="button"
+      class="dock-icon"
       class:active={!app.readId && app.view === "trash"}
       aria-current={!app.readId && app.view === "trash" ? "page" : undefined}
       title={t("sidebar.trash")}
+      aria-label={t("sidebar.trash")}
       onclick={() => void goView("trash")}
     >
       <Icon name="trash-2" size={14} />
-      <span class="ellipsis">{t("sidebar.trash")}</span>
+    </button>
+    <button
+      type="button"
+      class="dock-icon"
+      class:active={!app.readId && app.view === "settings"}
+      aria-current={!app.readId && app.view === "settings" ? "page" : undefined}
+      title="{t('settings.title')} ({modKey(',')})"
+      aria-label={t("settings.title")}
+      onclick={() => void goView("settings")}
+    >
+      <Icon name="settings" size={14} />
+    </button>
+    <button
+      type="button"
+      class="dock-icon dock-kbd"
+      title="{t('shortcuts.title')} (?)"
+      aria-label={t("shortcuts.title")}
+      onclick={() => onshortcuts?.()}
+    >
+      <span class="mono-num">?</span>
     </button>
   </div>
 
@@ -1435,7 +1593,7 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    background: var(--raised);
+    background: var(--bg-shell);
     border-right: 1px solid var(--border);
     font-size: var(--fs-sm);
   }
@@ -1447,18 +1605,22 @@
 
   .head {
     flex: none;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 10px 10px;
+    padding: 8px 8px 8px 10px;
     border-bottom: 1px solid var(--border);
   }
+  .workspace-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
   .brand {
+    flex: 1;
     display: flex;
     align-items: center;
     gap: 8px;
     min-width: 0;
-    padding: 4px 6px;
+    padding: 3px 6px 3px 4px;
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
   }
@@ -1468,13 +1630,21 @@
     font-family: var(--font-display);
     font-variation-settings: var(--font-display-settings);
     font-size-adjust: none;
-    font-size: calc(var(--fs-md) * var(--display-size-adjust));
-    font-weight: var(--display-weight);
-    letter-spacing: var(--display-tracking);
+    font-size: calc(var(--fs-sm) * var(--display-size-adjust));
+    font-weight: 600;
+    letter-spacing: -0.02em;
     color: var(--text);
+  }
+  .brand-chev {
+    flex: none;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
   }
   /* With several vaults the brand opens the vault switcher. */
   .sidebar :global(.brand-switch) {
+    flex: 1;
+    min-width: 0;
     display: flex;
   }
   .sidebar :global(.brand-switch .dropdown-menu) {
@@ -1493,12 +1663,13 @@
     text-align: left;
     cursor: pointer;
     transition:
-      background var(--t-fast, 0.12s),
-      border-color var(--t-fast, 0.12s);
+      background var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out);
   }
   .brand-button:hover,
   .brand-button.open {
-    background: var(--sunken);
+    background: var(--surface-hover);
+    border-color: var(--border);
   }
   .brand-button:focus-visible {
     outline: 2px solid var(--focus-ring);
@@ -1508,31 +1679,30 @@
     width: 12px;
     height: 12px;
   }
-  .search-btn {
-    min-width: 0;
+
+  .head-actions {
+    flex: none;
     display: flex;
     align-items: center;
-    gap: 8px;
-    width: 100%;
-    height: 32px;
-    padding: 0 6px 0 10px;
+    gap: 3px;
+  }
+  .head-icon-btn {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
     border-radius: var(--radius-sm);
-    border: 1px solid var(--border-strong);
-    background: var(--surface);
-    box-shadow: var(--shadow-sm);
+    border: 1px solid transparent;
     color: var(--muted);
-    font-size: var(--fs-sm);
     transition:
+      background var(--t-fast) var(--ease-out),
       border-color var(--t-fast) var(--ease-out),
       color var(--t-fast) var(--ease-out);
   }
-  .search-btn:hover {
-    border-color: var(--border-hover);
+  .head-icon-btn:hover {
+    background: var(--surface-hover);
+    border-color: var(--border);
     color: var(--text);
-  }
-  .search-btn span {
-    flex: 1;
-    text-align: left;
   }
 
   /* ---------------------------------------------------------------- body */
@@ -1542,10 +1712,10 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 8px 6px 12px;
+    padding: 8px 8px 14px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .nav {
     display: flex;
@@ -1554,12 +1724,13 @@
   }
 
   .nav-item {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 26px;
-    padding: 3px 8px;
-    border-radius: var(--radius-xs);
+    min-height: 28px;
+    padding: 4px 8px;
+    border-radius: var(--radius-sm);
     font-size: var(--fs-sm);
     line-height: 1.35;
     color: var(--text-soft);
@@ -1568,35 +1739,34 @@
       background var(--t-fast) var(--ease-out),
       color var(--t-fast) var(--ease-out);
   }
-  .nav.has-ind > .nav-item {
-    min-height: 30px;
-    padding: 4px 10px;
-    border-radius: var(--radius-sm);
+  .primary-nav > .nav-item {
+    min-height: 29px;
+    padding: 4px 9px;
   }
   .nav-item:hover {
-    background: var(--sunken);
+    background: var(--surface-hover);
     color: var(--text);
   }
   .nav-item:focus-visible,
-  .foot-btn:focus-visible,
+  .dock-btn:focus-visible,
+  .dock-icon:focus-visible,
   .section-title:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
+    outline: 1.5px solid var(--focus-ring);
+    outline-offset: -1.5px;
   }
   .nav-item.active {
-    background: var(--surface);
-    box-shadow: var(--shadow-sm), 0 0 0 1px var(--border-strong);
-    color: var(--accent-strong);
+    background: var(--surface-active);
+    color: var(--text);
     font-weight: 500;
   }
   /* Rows are large click targets: they get no press-scale. */
   .nav-item:active,
-  .foot-btn:active,
+  .dock-btn:active,
   .section-title:active {
     scale: 1;
   }
 
-  /* One indicator slides between the items of a group (see slideIndicator). */
+  /* Sliding neutral surface highlight for primary navigation (Linear-style) */
   .has-ind {
     position: relative;
   }
@@ -1608,31 +1778,27 @@
     height: var(--ind-h, 0px);
     transform: translate(var(--ind-x, 0px), var(--ind-y, 0px));
     border-radius: var(--radius-sm);
-    background: var(--surface);
-    box-shadow: var(--shadow-sm), 0 0 0 1px var(--border-strong);
+    background: var(--surface-active);
     opacity: var(--ind-on, 0);
     pointer-events: none;
   }
-  /* `data-ready` is set by the action, so Svelte can't see it in the markup. */
   .has-ind:global([data-ready]) > .slide-ind {
     transition:
       transform var(--t-med) var(--ease-out),
       opacity var(--t-fast) var(--ease-out);
   }
-  .has-ind > .nav-item,
-  .has-ind > .foot-btn {
+  .has-ind > .nav-item {
     position: relative;
   }
   .has-ind > .nav-item.active,
-  .has-ind > .foot-btn.active,
-  .has-ind > .nav-item.active:hover,
-  .has-ind > .foot-btn.active:hover {
+  .has-ind > .nav-item.active:hover {
     background: transparent;
     box-shadow: none;
+    color: var(--text);
   }
   .nav-item.drop {
-    background: var(--leaf-soft);
-    box-shadow: inset 0 0 0 1px var(--leaf);
+    background: var(--surface-hover);
+    box-shadow: inset 0 0 0 1px var(--border-hover);
   }
   .nav-icon {
     flex: none;
@@ -1640,16 +1806,35 @@
     place-items: center;
     width: 16px;
     color: var(--muted);
+    transition: color var(--t-fast) var(--ease-out);
+  }
+  .nav-item:hover .nav-icon {
+    color: var(--text-soft);
   }
   .nav-item.active .nav-icon {
-    color: var(--accent-strong);
+    color: var(--text);
   }
   .nav-label {
     flex: 1;
     min-width: 0;
   }
-  .nav-item .badge {
+  .nav-count {
+    flex: none;
     margin-left: auto;
+    font-size: var(--fs-2xs);
+    color: var(--muted);
+  }
+  .nav-item.active .nav-count {
+    color: var(--muted-strong);
+  }
+  .due-badge {
+    margin-left: auto;
+    background: var(--warn-soft);
+    border: none;
+    color: var(--warn);
+    height: 17px;
+    min-width: 18px;
+    padding: 0 5px;
   }
   .badge.pop {
     animation: badge-pop var(--t-enter) var(--ease-spring);
@@ -1665,7 +1850,7 @@
   .section {
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: 2px;
     border-radius: var(--radius-sm);
   }
   /* Files fill the rest of the body so its empty space takes the context menu and root drops. */
@@ -1673,8 +1858,8 @@
     flex: 1 0 auto;
   }
   .section.drop-root {
-    background: var(--leaf-soft);
-    box-shadow: inset 0 0 0 1px var(--leaf);
+    background: var(--surface-hover);
+    box-shadow: inset 0 0 0 1px var(--border-hover);
   }
   .section-head {
     position: sticky;
@@ -1683,7 +1868,8 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    background: var(--raised);
+    margin-bottom: 0;
+    background: var(--bg-shell);
   }
   .section-title {
     flex: 1;
@@ -1691,15 +1877,14 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    height: 26px;
-    padding: 0 6px 0 4px;
+    height: 24px;
+    padding: 0 6px 0 3px;
     border-radius: var(--radius-xs);
-    font-size: var(--fs-2xs);
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    font-size: 11.5px;
+    font-weight: 500;
     color: var(--muted);
     text-align: left;
+    transition: color var(--t-fast) var(--ease-out);
   }
   .section-title:hover {
     color: var(--text);
@@ -1710,7 +1895,7 @@
   .tools {
     display: flex;
     gap: 1px;
-    opacity: 0.72;
+    opacity: 0;
     transition: opacity var(--t-fast) var(--ease-out);
   }
   .section-head:hover .tools,
@@ -1724,17 +1909,20 @@
   .tool {
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     border-radius: var(--radius-xs);
     color: var(--muted);
+    transition:
+      background var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
   }
   .tool:hover:not(:disabled) {
-    background: var(--sunken);
+    background: var(--surface-hover);
     color: var(--text);
   }
   .tool:disabled {
-    opacity: 0.32;
+    opacity: 0.3;
     cursor: default;
   }
   .chev {
@@ -1751,6 +1939,7 @@
   .tree {
     display: flex;
     flex-direction: column;
+    gap: 1px;
   }
   .tree-row {
     position: relative;
@@ -1760,38 +1949,43 @@
   .tree-item {
     flex: 1;
     min-width: 0;
+    min-height: 26px;
+    padding-top: 3px;
+    padding-bottom: 3px;
     padding-right: 8px;
     color: var(--text-soft);
   }
   .tree-folder {
-    color: var(--text);
+    color: var(--text-soft);
+    font-weight: 500;
   }
   .tree-folder.active {
-    color: var(--accent-strong);
+    color: var(--text);
   }
   .tree-row.drop {
-    background: var(--leaf-soft);
-    box-shadow: inset 0 0 0 1px var(--leaf);
+    background: var(--surface-hover);
+    box-shadow: inset 0 0 0 1px var(--border-hover);
     border-radius: var(--radius-xs);
   }
-  /* Indent guides, one per ancestor level, like Obsidian's file explorer. */
+  /* Crisp subtle vertical guide lines */
   .guide {
     position: absolute;
     top: 0;
     bottom: 0;
     width: 1px;
-    background: var(--border-strong);
+    background: var(--border);
     pointer-events: none;
+    transition: background var(--t-fast) var(--ease-out);
   }
   .tree:hover .guide {
-    background: var(--border-hover);
+    background: var(--border-strong);
   }
   .chev-btn {
     position: absolute;
     top: 50%;
     transform: translateY(-50%);
     width: 16px;
-    height: 22px;
+    height: 20px;
     display: grid;
     place-items: center;
     color: var(--muted);
@@ -1799,7 +1993,7 @@
   }
   .chev-btn:hover {
     color: var(--text);
-    background: var(--border);
+    background: var(--surface-hover);
   }
   .row-actions {
     position: absolute;
@@ -1809,24 +2003,25 @@
     opacity: 0;
     pointer-events: none;
     border-radius: var(--radius-xs);
+    padding-left: 4px;
   }
   .tree-row:focus-within .row-actions {
     opacity: 1;
     pointer-events: auto;
-    background: var(--raised);
+    background: var(--bg-shell);
   }
   .tree-row:hover .row-actions {
     opacity: 1;
     pointer-events: auto;
-    background: var(--sunken);
+    background: var(--surface-hover);
   }
   .tree-row:has(.tree-item.active):hover .row-actions,
   .tree-row:has(.tree-item.active):focus-within .row-actions {
-    background: var(--surface);
+    background: var(--surface-active);
   }
   .tree-row:has(.row-actions):hover .tree-item,
   .tree-row:has(.row-actions):focus-within .tree-item {
-    padding-right: 56px;
+    padding-right: 52px;
   }
   .creator {
     cursor: text;
@@ -1834,13 +2029,15 @@
   .create-input {
     flex: 1;
     min-width: 0;
-    padding: 0 4px;
-    height: 20px;
+    padding: 0 5px;
+    height: 22px;
+    min-height: 22px;
     font: inherit;
     color: var(--text);
-    background: var(--surface);
-    border: 1px solid var(--border-hover);
+    background: var(--bg);
+    border: 1px solid var(--accent);
     border-radius: var(--radius-xs);
+    box-shadow: 0 0 0 2px var(--accent-ring);
     outline: none;
   }
 
@@ -1848,15 +2045,18 @@
     display: flex;
     gap: 8px;
     margin: 4px 2px;
-    padding: 10px;
+    padding: 9px 10px;
     font-size: var(--fs-xs);
     line-height: 1.5;
     color: var(--muted);
-    border: 1px dashed var(--border-strong);
+    border: 1px dashed var(--border);
     border-radius: var(--radius-sm);
+    background: transparent;
   }
   .hint :global(svg) {
+    flex: none;
     margin-top: 2px;
+    color: var(--muted);
   }
 
   /* ------------------------------------------------------- reading paths */
@@ -1864,6 +2064,7 @@
   .path-head {
     padding: 0;
     gap: 0;
+    min-height: 34px;
     cursor: default;
   }
   .path-tree {
@@ -1871,14 +2072,14 @@
     flex: none;
   }
   .path-head.active .path-chev {
-    color: inherit;
+    color: var(--text-soft);
   }
   .path-chev {
     flex: none;
     align-self: stretch;
     display: grid;
     place-items: center;
-    width: 22px;
+    width: 20px;
     border-radius: var(--radius-xs);
     color: var(--muted);
   }
@@ -1892,45 +2093,74 @@
     align-items: center;
     gap: 7px;
     align-self: stretch;
-    padding: 3px 8px 3px 2px;
+    padding: 4px 8px 4px 2px;
     border-radius: var(--radius-xs);
     color: inherit;
     font: inherit;
     text-align: left;
   }
+  .path-meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .path-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .path-bar {
+    display: block;
+    width: 100%;
+    height: 1.5px;
+    border-radius: 999px;
+    background: var(--border);
+    overflow: hidden;
+  }
+  .path-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--accent);
+    transition: width var(--t-med) var(--ease-out);
+  }
+  .path-fill.grown {
+    background: var(--ok);
+  }
   .path-chev:focus-visible,
   .path-name:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
+    outline: 1.5px solid var(--focus-ring);
+    outline-offset: -1.5px;
   }
   .path-head .chev {
-    width: 16px;
+    width: 14px;
     color: inherit;
   }
   .count {
     flex: none;
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-2xs);
+    font-size: 10.5px;
     color: var(--muted);
   }
   .count.grown {
-    color: var(--c-sage);
+    color: var(--ok);
   }
   .path-read {
     flex: none;
     display: grid;
     place-items: center;
-    color: var(--c-sage);
+    color: var(--ok);
   }
   .path-pages {
     position: relative;
     display: flex;
     flex-direction: column;
     gap: 1px;
-    margin-left: 15px;
+    margin-left: 14px;
     padding-left: 6px;
-    border-left: 1px solid var(--border-strong);
+    border-left: 1px solid var(--border);
   }
   .path-input {
     width: 100%;
@@ -1941,13 +2171,13 @@
     font-size: var(--fs-sm);
     line-height: 1.3;
     background: var(--surface);
-    border: 1px solid var(--border-hover);
+    border: 1px solid var(--accent);
     border-radius: var(--radius-xs);
     color: var(--text);
   }
   .path-input:focus {
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-ring);
+    box-shadow: 0 0 0 2px var(--accent-ring);
   }
   .path-page {
     min-height: 26px;
@@ -1955,14 +2185,12 @@
     border-radius: var(--radius-xs);
   }
   .path-page.missing {
-    opacity: 0.55;
+    opacity: 0.5;
     text-decoration: line-through;
   }
   .path-num {
     flex: none;
     min-width: 14px;
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
     font-size: var(--fs-2xs);
     color: var(--muted);
     text-align: right;
@@ -1976,13 +2204,12 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    align-self: flex-start;
-    margin: 2px 0 4px 10px;
-    padding: 4px 8px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xs);
-    background: none;
-    color: var(--text-soft);
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--muted);
     font-size: var(--fs-xs);
     line-height: 1.3;
     text-align: left;
@@ -1993,13 +2220,13 @@
       color var(--t-fast) var(--ease-out);
   }
   .path-plant-empty:hover {
-    background: var(--sunken);
+    background: var(--surface-hover);
     border-color: var(--border-strong);
     color: var(--text);
   }
   .path-plant-empty :global(svg) {
     flex: none;
-    color: var(--c-sage);
+    color: var(--muted-strong);
   }
 
   /* ------------------------------------------------------ saved searches */
@@ -2017,8 +2244,8 @@
   .saved-remove {
     position: absolute;
     right: 2px;
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
     opacity: 0;
   }
   .saved-row:hover .saved-remove,
@@ -2026,40 +2253,194 @@
     opacity: 1;
   }
 
-  /* ---------------------------------------------------------------- foot */
+  /* ---------------------------------------------------------------- tags */
+
+  .section-count {
+    font-size: 10.5px;
+    color: var(--muted);
+    padding-right: 4px;
+  }
+  .tags-toggle-head {
+    font-size: 11px;
+    color: var(--muted);
+    padding: 2px 4px;
+    border-radius: var(--radius-xs);
+    transition: color var(--t-fast) var(--ease-out), background var(--t-fast) var(--ease-out);
+  }
+  .tags-toggle-head:hover {
+    color: var(--text);
+    background: var(--surface-hover);
+  }
+  .tag-filter-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    margin: 2px 2px 6px;
+    padding: 0 7px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xs);
+    background: var(--bg);
+    color: var(--muted);
+    transition: border-color var(--t-fast) var(--ease-out);
+  }
+  .tag-filter-wrap:focus-within {
+    border-color: var(--accent);
+  }
+  .tag-filter {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font-size: var(--fs-2xs);
+  }
+  .tag-filter:focus {
+    outline: none;
+    box-shadow: none;
+    border-color: transparent;
+  }
+  .tag-cloud {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 4px;
+    padding: 2px 2px 0;
+  }
+  .tag-cloud.expanded {
+    max-height: 176px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .tag-more {
+    color: var(--muted);
+    border-style: dashed;
+  }
+  .tag-more:hover {
+    border-style: solid;
+    color: var(--text);
+  }
+  .tags-empty {
+    font-size: var(--fs-2xs);
+    color: var(--muted);
+    padding: 4px 2px;
+  }
+  .tag-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-soft);
+    font-size: var(--fs-2xs);
+    font-weight: 500;
+    transition:
+      background var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
+  }
+  .tag-pill:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+  .tag-pill.active {
+    background: var(--surface-active);
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+  .tag-dot {
+    flex: none;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--chip-ink, var(--muted));
+    opacity: 0.85;
+  }
+  .tag-pill.active .tag-dot {
+    background: var(--chip-ink, var(--text));
+    opacity: 1;
+  }
+  .tag-name {
+    min-width: 0;
+  }
+  .tag-count {
+    flex: none;
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .tag-pill.active .tag-count {
+    color: var(--text-soft);
+  }
+
+  /* --------------------------------------------------------- bottom dock */
 
   .foot {
     flex: none;
     display: flex;
-    gap: 4px;
-    padding: 8px 10px;
+    align-items: center;
+    gap: 3px;
+    padding: 6px 8px;
     border-top: 1px solid var(--border);
+    background: var(--bg-shell);
   }
-  .foot-btn {
+  .dock-btn {
     flex: 1;
     min-width: 0;
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    height: 30px;
-    padding: 0 10px;
+    height: 28px;
+    padding: 0 9px;
+    border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    color: var(--muted);
+    background: transparent;
+    color: var(--text-soft);
     font-size: var(--fs-xs);
     font-weight: 500;
     transition:
       background var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out),
       color var(--t-fast) var(--ease-out);
   }
-  .foot-btn:hover {
-    background: var(--sunken);
+  .dock-btn:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
     color: var(--text);
   }
-  .foot-btn.active {
-    background: var(--surface);
-    box-shadow: var(--shadow-sm), 0 0 0 1px var(--border-strong);
-    color: var(--accent-strong);
+  .dock-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    color: var(--muted);
+    transition:
+      background var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
+  }
+  .dock-icon:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+  .dock-icon.active {
+    background: var(--surface-active);
+    color: var(--text);
+  }
+  .dock-kbd {
+    font-size: var(--fs-xs);
+    font-weight: 500;
   }
 
   /* --------------------------------------------------------- resize grip */
@@ -2079,15 +2460,17 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    left: 2px;
-    width: 2px;
+    left: 3px;
+    width: 1px;
     background: transparent;
     transition: background var(--t-fast) var(--ease-out);
   }
-  .resizer:hover::after,
+  .resizer:hover::after {
+    background: var(--border-hover);
+  }
   .resizer:focus-visible::after,
   .sidebar.resizing .resizer::after {
-    background: var(--border-hover);
+    background: var(--accent);
   }
   .resizer:focus-visible {
     outline: none;

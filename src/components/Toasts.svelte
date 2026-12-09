@@ -162,10 +162,10 @@
 <style>
   .toasts {
     position: fixed;
-    right: 14px;
-    bottom: 14px;
+    right: 16px;
+    bottom: 16px;
     z-index: var(--z-toast);
-    width: min(360px, calc(100vw - 28px));
+    width: min(376px, calc(100vw - 32px));
   }
   .live {
     position: absolute;
@@ -173,8 +173,7 @@
   }
 
   .toast {
-    --accent-soft: var(--info-soft);
-    --accent-ink: var(--info);
+    --toast-ink: var(--muted-strong);
     position: absolute;
     right: 0;
     bottom: 0;
@@ -183,7 +182,7 @@
     border-radius: var(--radius);
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    box-shadow: var(--shadow-lg);
+    box-shadow: var(--shadow);
     touch-action: pan-y;
     user-select: none;
     transform-origin: 50% 100%;
@@ -196,13 +195,14 @@
       opacity var(--t-med) var(--ease-out);
     animation: toast-in var(--t-enter) var(--ease-spring) backwards;
   }
+  .toast.info {
+    --toast-ink: var(--muted-strong);
+  }
   .toast.success {
-    --accent-soft: var(--ok-soft);
-    --accent-ink: var(--ok);
+    --toast-ink: var(--ok);
   }
   .toast.error {
-    --accent-soft: var(--danger-soft);
-    --accent-ink: var(--danger);
+    --toast-ink: var(--danger);
     border-color: var(--danger-border);
   }
   .toast.dragging {
@@ -221,7 +221,7 @@
     transition: none;
   }
 
-  /* Collapsed back cards are only a edge: same height as the front one, content hidden. */
+  /* Collapsed back cards are only an edge: same height as the front one, content hidden. */
   .toasts:not(.expanded) .toast:not(.front) {
     height: var(--front-h);
   }
@@ -236,7 +236,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 11px 12px 11px 11px;
+    padding: 10px 10px 10px 12px;
     transition: opacity var(--t-fast) var(--ease-out);
   }
 
@@ -244,17 +244,16 @@
     display: grid;
     place-items: center;
     flex: none;
-    width: 24px;
-    height: 24px;
-    border-radius: var(--radius-sm);
-    background: var(--accent-soft);
-    color: var(--accent-ink);
+    width: 18px;
+    height: 18px;
+    color: var(--toast-ink);
   }
   .toast-msg {
     flex: 1;
     font-size: var(--fs-sm);
+    font-weight: 500;
     line-height: 1.4;
-    color: var(--text-soft);
+    color: var(--text);
     overflow-wrap: anywhere;
   }
   .toast-action {
@@ -262,22 +261,23 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 28px;
-    padding: 0 10px;
-    border-radius: var(--radius-sm);
+    min-height: 24px;
+    padding: 0 9px;
+    border-radius: var(--radius-xs);
     border: 1px solid var(--border-strong);
-    background: var(--surface);
-    box-shadow: var(--shadow-sm);
-    font-size: var(--fs-sm);
+    background: var(--raised);
+    font-size: var(--fs-xs);
     font-weight: 500;
     color: var(--text);
     transition:
       background-color var(--t-fast) var(--ease-out),
-      border-color var(--t-fast) var(--ease-out);
+      border-color var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
   }
   .toast-action:hover {
-    background: var(--sunken);
+    background: var(--surface-hover);
     border-color: var(--border-hover);
+    color: var(--text);
   }
   .toast-x {
     flex: none;
@@ -292,7 +292,7 @@
       color var(--t-fast) var(--ease-out);
   }
   .toast-x:hover {
-    background: var(--sunken);
+    background: var(--surface-hover);
     color: var(--text);
   }
 

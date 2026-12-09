@@ -5,7 +5,7 @@
   import { api } from "../lib/api";
   import { app, reloadPages, toast } from "../lib/state.svelte";
   import Icon from "../lib/Icon.svelte";
-  import Illustration from "../lib/Illustration.svelte";
+  import Logo from "../lib/Logo.svelte";
   import { t } from "../lib/i18n.svelte";
 
   /** Welcome, then choose/create, then opening. */
@@ -117,25 +117,32 @@
       <div
         class="step"
         class:welcome={step === 0}
-        in:fly={{ x: 16, duration: 240, easing: cubicOut }}
-        out:fly={{ x: -16, duration: 240, easing: cubicOut }}
+        in:fly={{ x: 18, duration: 220, easing: cubicOut }}
+        out:fly={{ x: -18, duration: 180, easing: cubicOut }}
       >
         {#if step === 0}
-          <Illustration name="pressed-flower" size={140} animate />
+          <div class="brand-mark">
+            <Logo size={44} animate />
+          </div>
           <h1 class="display">{t("onboard.welcome")}</h1>
           <p class="lede">{t("onboard.intro")}</p>
           <button class="btn btn-primary continue" onclick={begin}>
-            {t("onboard.continue")}
+            <span>{t("onboard.continue")}</span>
             <kbd class="kbd">↵</kbd>
           </button>
         {:else if step === 1}
-          <h1 class="display">{t("onboard.vaultStepTitle")}</h1>
-          <p class="lede">{t("onboard.vaultStepHint")}</p>
+          <div class="step-head">
+            <div class="brand-mark"><Logo size={32} /></div>
+            <h1 class="display">{t("onboard.vaultStepTitle")}</h1>
+            <p class="lede">{t("onboard.vaultStepHint")}</p>
+          </div>
 
           <div class="cards">
-            <section class="card option">
-              <span class="option-icon"><Icon name="file-plus" size={18} /></span>
-              <h2>{t("onboard.createTitle")}</h2>
+            <section class="option">
+              <div class="option-head">
+                <span class="option-icon"><Icon name="file-plus" size={16} /></span>
+                <h2>{t("onboard.createTitle")}</h2>
+              </div>
               <p>{t("onboard.createText")}</p>
               <div class="name-row">
                 <input
@@ -158,16 +165,18 @@
               </div>
               <label class="samples">
                 <input type="checkbox" bind:checked={withSamples} disabled={busy !== null} />
-                {t("onboard.samples")}
+                <span>{t("onboard.samples")}</span>
               </label>
             </section>
 
-            <section class="card option">
-              <span class="option-icon"><Icon name="folder-open" size={18} /></span>
-              <h2>{t("onboard.openTitle")}</h2>
+            <section class="option">
+              <div class="option-head">
+                <span class="option-icon"><Icon name="folder-open" size={16} /></span>
+                <h2>{t("onboard.openTitle")}</h2>
+              </div>
               <p>{t("onboard.openText")}</p>
               <div class="name-row">
-                <button class="btn" onclick={openExisting} disabled={busy !== null}>
+                <button class="btn open-btn" onclick={openExisting} disabled={busy !== null}>
                   {#if busy === "open"}
                     <span class="spinner"></span>
                   {:else}
@@ -184,19 +193,22 @@
           {/if}
 
           <button class="btn btn-ghost back" onclick={back} disabled={busy !== null}>
+            <Icon name="arrow-left" size={13} />
             {t("common.back")}
           </button>
         {:else}
-          <Illustration name="watering-can" size={110} animate />
+          <div class="brand-mark">
+            <Logo size={44} animate />
+          </div>
           <h1 class="display">{t("onboard.openingTitle")}</h1>
           <p class="lede">
             {busy === "create"
               ? t("onboard.openingCreate", { name: pendingName })
               : t("onboard.openingOpen")}
           </p>
-          <p class="opening-status">
+          <p class="opening-status mono-num">
             <span class="spinner" aria-hidden="true"></span>
-            {busy === "create" ? t("onboard.creating") : t("onboard.opening")}
+            <span>{busy === "create" ? t("onboard.creating") : t("onboard.opening")}</span>
           </p>
         {/if}
       </div>
@@ -217,16 +229,11 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 36px;
+    gap: 32px;
     height: 100%;
-    padding: 56px 32px;
+    padding: 48px 32px;
     overflow-y: auto;
-    background-color: var(--bg);
-    background-image: radial-gradient(
-      ellipse 55% 45% at 50% 0%,
-      var(--glow),
-      transparent 70%
-    );
+    background: var(--bg);
   }
 
   /* Both steps share one cell: the outgoing one can leave while the new one enters. */
@@ -243,41 +250,56 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 18px;
+    gap: 14px;
     width: 100%;
     max-width: 720px;
     text-align: center;
   }
   .step.welcome {
-    max-width: 540px;
+    max-width: 480px;
+  }
+
+  .step-head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .brand-mark {
+    display: grid;
+    place-items: center;
+    margin-bottom: 4px;
   }
 
   h1 {
-    font-size: calc(var(--fs-4xl) * var(--display-size-adjust));
+    font-size: calc(var(--fs-2xl) * var(--display-size-adjust));
     letter-spacing: var(--display-tracking);
   }
   .welcome h1 {
-    font-size: calc(var(--fs-5xl) * var(--display-size-adjust));
+    font-size: calc(var(--fs-3xl) * var(--display-size-adjust));
     letter-spacing: var(--display-tracking);
   }
 
   .lede {
-    font-size: var(--fs-md);
+    font-size: var(--fs-base);
+    line-height: 1.55;
     color: var(--muted);
-    max-width: 480px;
+    max-width: 440px;
   }
 
   .continue {
-    margin-top: 6px;
-  }
-  .continue .kbd {
-    margin-left: 2px;
+    margin-top: 8px;
+    min-height: 34px;
+    padding: 0 16px;
+    font-size: var(--fs-sm);
+    gap: 8px;
   }
 
   .cards {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 320px));
-    gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 340px));
+    gap: 12px;
     justify-content: center;
     width: 100%;
     margin-top: 8px;
@@ -287,56 +309,92 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 32px;
+    padding: 20px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--bg);
     text-align: left;
+    transition: border-color var(--t-fast) var(--ease-out);
+  }
+  .option:hover {
+    border-color: var(--border-strong);
+  }
+
+  .option-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
   }
 
   .option-icon {
+    flex: none;
     display: grid;
     place-items: center;
-    width: 34px;
-    height: 34px;
-    margin-bottom: 10px;
+    width: 30px;
+    height: 30px;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    background: var(--raised);
-    color: var(--text);
+    background: var(--sunken);
+    color: var(--text-soft);
   }
 
   h2 {
     font-family: var(--font-display);
     font-variation-settings: var(--font-display-settings);
     font-size-adjust: none;
-    font-size: calc(var(--fs-xl) * var(--display-size-adjust));
+    font-size: calc(var(--fs-md) * var(--display-size-adjust));
     font-weight: var(--display-weight);
     letter-spacing: var(--display-tracking);
-    line-height: var(--display-leading);
+    line-height: 1.25;
+    color: var(--text);
   }
 
   .option p {
     flex: 1;
     font-size: var(--fs-sm);
+    line-height: 1.5;
     color: var(--muted);
   }
 
   .name-row {
     display: flex;
     gap: 8px;
-    margin-top: 14px;
+    margin-top: 6px;
   }
 
   .name-row input {
     flex: 1;
     min-width: 0;
   }
+  .open-btn {
+    width: 100%;
+  }
+
+  .samples {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 4px;
+    font-size: var(--fs-xs);
+    color: var(--text-soft);
+    cursor: pointer;
+    user-select: none;
+  }
+  .samples input[type="checkbox"] {
+    accent-color: var(--accent);
+    width: 14px;
+    height: 14px;
+    margin: 0;
+  }
 
   .error {
     padding: 10px 14px;
-    border-radius: var(--radius-sm);
+    border: 1px solid var(--danger-border);
+    border-radius: var(--radius);
     background: var(--danger-soft);
     color: var(--danger);
     font-size: var(--fs-sm);
-    max-width: 480px;
+    max-width: 520px;
     overflow-wrap: anywhere;
   }
 
@@ -345,54 +403,46 @@
   }
 
   .opening-status {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: 8px;
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     color: var(--muted);
-    margin-top: 6px;
+    margin-top: 4px;
+  }
+  .opening-status .spinner {
+    color: var(--muted-strong);
   }
 
   .dots {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
   }
   .dot {
     width: 5px;
     height: 5px;
     border-radius: 999px;
-    background: var(--border-hover);
-    transform: scaleX(1);
+    background: var(--border-strong);
     transition:
-      transform var(--t-med) var(--ease-out),
+      width var(--t-med) var(--ease-out),
       background-color var(--t-fast) var(--ease-out);
   }
   .dot.past {
     background: var(--muted);
   }
   .dot.active {
+    width: 18px;
     background: var(--text);
-    transform: scaleX(2.4);
   }
 
-  @media (max-width: 720px) {
+  @media (max-width: 740px) {
     .cards {
       grid-template-columns: minmax(0, 420px);
     }
     h1,
     .welcome h1 {
-      font-size: var(--fs-3xl);
+      font-size: var(--fs-2xl);
     }
-  }
-  .samples {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: var(--fs-sm);
-    color: var(--text-soft);
-    cursor: pointer;
   }
 </style>

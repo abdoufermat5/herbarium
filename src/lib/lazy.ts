@@ -18,6 +18,8 @@ import type LookDialog from "../components/LookDialog.svelte";
 import type ShortcutsDialog from "../components/ShortcutsDialog.svelte";
 import type ReaderTabs from "../components/ReaderTabs.svelte";
 import type FolderPicker from "../components/FolderPicker.svelte";
+import type ReviewView from "../components/ReviewView.svelte";
+import type CommandPalette from "../components/CommandPalette.svelte";
 
 function once<T>(load: () => Promise<T>): () => Promise<T> {
   let promise: Promise<T> | null = null;
@@ -81,4 +83,10 @@ export const loadReaderTabs = once(
 );
 export const loadFolderPicker = once(
   (): Promise<typeof FolderPicker> => import("../components/FolderPicker.svelte").then((m) => m.default),
+);
+export const loadReviewView = once(
+  (): Promise<typeof ReviewView> => import("../components/ReviewView.svelte").then((m) => m.default),
+);
+export const loadCommandPalette = once(
+  (): Promise<typeof CommandPalette> => import("../components/CommandPalette.svelte").then((m) => m.default),
 );

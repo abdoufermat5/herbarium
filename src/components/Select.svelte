@@ -393,21 +393,22 @@
 
   .select-btn:hover:not(:disabled) {
     border-color: var(--border-input-hover);
-    background: var(--raised);
+    background: var(--surface-hover);
   }
 
   .select-btn:focus-visible,
   .select-btn.active {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-ring);
+    box-shadow: 0 0 0 2px var(--accent-ring);
     background: var(--surface);
   }
 
   .select-btn:disabled {
     cursor: not-allowed;
-    opacity: 0.55;
+    opacity: 0.48;
     background: var(--sunken);
+    box-shadow: none;
   }
 
   .select-sm {
@@ -462,7 +463,7 @@
 
   /* Popover menu/item visuals come from the global .dropdown-menu/.dropdown-item primitive */
   .select-menu {
-    min-width: max(100%, 150px);
+    min-width: max(100%, 160px);
     outline: none;
   }
 
@@ -471,11 +472,12 @@
     display: inline-flex;
     align-items: center;
     color: var(--muted);
+    transition: color var(--t-instant) var(--ease-out);
   }
 
   .select-opt.active .opt-icon,
   .select-opt.highlighted .opt-icon {
-    color: var(--accent);
+    color: var(--text);
   }
 
   .opt-content {

@@ -34,7 +34,7 @@
   <ul class="chips" aria-label={t("review.cfg.intervals")}>
     {#each app.review.presets as minutes (minutes)}
       <li class="chip-item">
-        <span class="chip-label">{fmtDuration(minutes)}</span>
+        <span class="chip-label mono-num">{fmtDuration(minutes)}</span>
         <button
           type="button"
           class="chip-x"
@@ -58,7 +58,7 @@
     <div class="add-field">
       <DurationField bind:amount bind:unit label={t("review.cfg.amount")} {disabled} />
     </div>
-    <button type="submit" class="btn" disabled={disabled || amount.trim() === ""}>
+    <button type="submit" class="btn btn-subtle" disabled={disabled || amount.trim() === ""}>
       <Icon name="plus" size={13} />{t("review.cfg.addInterval")}
     </button>
   </form>
@@ -68,7 +68,7 @@
   .presets {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
     width: 100%;
     min-width: 0;
   }
@@ -83,15 +83,20 @@
   .chip-item {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: 3px;
     max-width: 100%;
-    padding: 3px 4px 3px 11px;
+    height: 26px;
+    padding: 0 3px 0 9px;
     background: var(--sunken);
     border: 1px solid var(--border);
-    border-radius: 999px;
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
+    border-radius: var(--radius-sm);
+    color: var(--text);
     font-size: var(--fs-xs);
+    font-weight: 500;
+    transition: border-color var(--t-fast) var(--ease-out);
+  }
+  .chip-item:hover {
+    border-color: var(--border-strong);
   }
   .chip-label {
     overflow: hidden;
@@ -103,18 +108,20 @@
     flex: none;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
-    margin: -2px -2px -2px 0;
-    border-radius: 50%;
+    width: 20px;
+    height: 20px;
+    border-radius: var(--radius-xs);
     color: var(--muted);
+    transition:
+      background var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
   }
   .chip-x:hover:not(:disabled) {
-    background: var(--raised);
-    color: var(--text);
+    background: var(--danger-soft);
+    color: var(--danger);
   }
   .chip-x:disabled {
-    opacity: 0.35;
+    opacity: 0.3;
   }
   .add {
     display: flex;
@@ -123,8 +130,11 @@
     gap: 8px;
   }
   .add-field {
-    flex: 1 1 220px;
-    max-width: 300px;
+    flex: 1 1 210px;
+    max-width: 280px;
     min-width: 0;
+  }
+  .add .btn {
+    min-height: 32px;
   }
 </style>

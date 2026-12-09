@@ -13,6 +13,7 @@
     visiblePages,
     reloadPages,
     searchLibrary,
+    runSearch,
     toast,
     clearFilters,
     setLayout,
@@ -31,15 +32,15 @@
   import { api } from "../lib/api";
   import type { BulkError, PageMeta } from "../lib/types";
   import Icon from "../lib/Icon.svelte";
-  import Illustration from "../lib/Illustration.svelte";
   import { reducedMotion } from "../lib/motion";
   import VitalityLeaf from "./VitalityLeaf.svelte";
+  import PageIcon from "./PageIcon.svelte";
   import { folderLook, tagColor } from "../lib/appearance";
   import Miniature from "./Miniature.svelte";
   import Select from "./Select.svelte";
   import ContextMenu from "./ContextMenu.svelte";
   import type { DropdownMenuItem } from "./DropdownMenu.svelte";
-  import { dueInfo, fmtDuration, plural, startOfToday } from "../lib/format";
+  import { dueInfo, fmtDate, fmtDuration, startOfToday } from "../lib/format";
   import { t } from "../lib/i18n.svelte";
   import { buildOffsets, rowAt, rowRange, stepIndex } from "../lib/windowing";
 
@@ -66,8 +67,8 @@
      screen; a constant estimate stands in for the rest. Spacers above and below
      (the grid's padding) keep the scrollbar honest. */
   const OVERSCAN = 600;
-  const CARD_MIN = 220;
-  const GRID_GAP = 16;
+  const CARD_MIN = 236;
+  const GRID_GAP = 14;
   let paneEl: HTMLElement | undefined = $state();
   let stageEl: HTMLElement | undefined = $state();
   let gridEl: HTMLElement | undefined = $state();
@@ -89,7 +90,7 @@
   const rowCount = $derived(Math.ceil(pages.length / cols));
   const offsets = $derived.by(() => {
     void measured;
-    return buildOffsets(rowCount, heights, estimate || (app.layout === "list" ? 64 : 270), gap);
+    return buildOffsets(rowCount, heights, estimate || (app.layout === "list" ? 48 : 246), gap);
   });
   const range = $derived(
     rowRange(offsets, scrollY - gridTop - OVERSCAN, scrollY - gridTop + viewH + OVERSCAN),
@@ -151,9 +152,7 @@
     return () => io.disconnect();
   });
 
-  // After each render, record the real height of the rows on screen. A row that
-  // changes above the viewport would shift what the reader is looking at, so the
-  // scroll position is moved by the same amount.
+  // After each render, record the real height of the rows on screen.
   $effect(() => {
     void shown;
     const grid = gridEl;
@@ -189,18 +188,19 @@
       }
     });
   });
+
   const selectedIds = $derived([...selected]);
   const searching = $derived(!!app.search.trim());
   const filtersActive = $derived(!!(app.folderFilter || app.tagFilter));
   const allSelected = $derived(pages.length > 0 && pages.every((p) => selected.has(p.id)));
   const someSelected = $derived(selected.size > 0 && !allSelected);
 
-  const eyebrow = $derived(
-    app.folderFilter ? t("sidebar.folders") : app.tagFilter ? t("sidebar.tags") : t("sidebar.library"),
-  );
   const heading = $derived(
-    app.folderFilter ?? (app.tagFilter ? `#${app.tagFilter}` : t("sidebar.all")),
+    app.folderFilter ?? (app.tagFilter ? app.tagFilter : t("sidebar.all")),
   );
+  const scopeFolderColor = $derived(app.folderFilter ? folderLook(app.folderFilter).color : undefined);
+  const scopeTagColor = $derived(app.tagFilter ? tagColor(app.tagFilter) : undefined);
+
   // Relevance only means something against the backend's ranked search hits.
   const sortOptions = $derived<Array<{ value: SortKey; label: string }>>([
     ...(searching ? [{ value: "relevance" as SortKey, label: t("list.sortRelevance") }] : []),
@@ -222,8 +222,7 @@
     if (searchInput !== s) searchInput = s;
   });
 
-  // Keep the bulk selection to what is actually on screen: switching vault, searching or
-  // changing a filter must never leave hidden pages selected.
+  // Keep the bulk selection to what is actually on screen.
   $effect(() => {
     const visible = new Set(pages.map((p) => p.id));
     if (selectedIds.some((id) => !visible.has(id))) {
@@ -248,10 +247,6 @@
 
   /* ------------------------------------------------------------ choreography */
 
-  /* Cards enter in a short cascade the first time the list shows and whenever a
-     folder or tag filter changes. Anything else that adds a card (typing in the
-     search, loading more) only fades it in, and a layout switch crossfades the
-     whole grid instead. The mode is read once, when each card mounts. */
   let entryMode: "stagger" | "fresh" = entered ? "fresh" : "stagger";
   let quiet = false;
   let entryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -266,7 +261,6 @@
     }, 900);
   }
 
-  // First cards of the session: cascade them, then settle.
   $effect(() => {
     if (!entered && pages.length > 0) armCascade();
   });
@@ -288,9 +282,7 @@
     quietTimer = setTimeout(() => (quiet = false), 400);
   });
 
-  /** Marks a card as it mounts; later re-renders of the same card never replay it. */
   function enter(node: HTMLElement, index: number) {
-    // Cards mounted by scrolling are not arrivals.
     if (quiet || scrollY > 8) return;
     if (entryMode === "stagger") {
       node.style.setProperty("--i", String(Math.min(index, 10)));
@@ -300,23 +292,21 @@
     }
   }
 
-  /** Grid and list trade places by crossfading; the leaving one stops taking clicks. */
-  function swap(_node: Element, { duration = 160 }: { duration?: number } = {}) {
+  function swap(_node: Element, { duration = 150 }: { duration?: number } = {}) {
     return {
       duration: reducedMotion() ? 0 : duration,
       css: (t: number) => `opacity: ${t}; pointer-events: none`,
     };
   }
 
-  const barIn = () => ({ y: 28, duration: reducedMotion() ? 0 : 300, easing: backOut });
-  const barOut = () => ({ y: 20, duration: reducedMotion() ? 0 : 160, easing: cubicIn });
+  const barIn = () => ({ y: 24, duration: reducedMotion() ? 0 : 240, easing: backOut });
+  const barOut = () => ({ y: 18, duration: reducedMotion() ? 0 : 140, easing: cubicIn });
 
-  // The count eases between values instead of jumping, but never counts up from zero on load.
   const countTween = new Tween(0, { easing: cubicOut });
   $effect(() => {
     const n = pages.length;
     const from = untrack(() => countTween.current);
-    void countTween.set(n, { duration: from === 0 || reducedMotion() ? 0 : 220 });
+    void countTween.set(n, { duration: from === 0 || reducedMotion() ? 0 : 200 });
   });
 
   onDestroy(() => {
@@ -326,7 +316,6 @@
 
   /* ------------------------------------------------------------ search marks */
 
-  /** Words worth highlighting: free terms, not `tag:x` filters or `-excluded` words. */
   const termRe = $derived.by(() => {
     const terms = [...app.search.matchAll(/"([^"]+)"|(\S+)/g)]
       .map((m) => m[1] ?? m[2])
@@ -339,7 +328,6 @@
 
   function markParts(text: string): Array<{ text: string; mark: boolean }> {
     if (!searching || !termRe) return [{ text, mark: false }];
-    // The pattern's one capture group puts every match at an odd index.
     return text
       .split(termRe)
       .map((s, i) => ({ text: s, mark: i % 2 === 1 }))
@@ -355,7 +343,6 @@
     }, 120);
   }
 
-  /** Name being typed for the current search, or null when not saving. */
   let saveName = $state<string | null>(null);
   const searchSaved = $derived(app.savedSearches.some((s) => s.query === app.search.trim()));
 
@@ -383,6 +370,14 @@
     app.search = "";
     lastSearch = "";
     void searchLibrary();
+  }
+
+  function toggleSavedSearch(query: string) {
+    if (app.search.trim() === query.trim()) {
+      clearSearch();
+    } else {
+      void runSearch(query);
+    }
   }
 
   /* ------------------------------------------------------------- selection */
@@ -418,7 +413,6 @@
     anchorId = null;
   }
 
-  /** Plant the picked pages in the order they appear in the current list. */
   function plantSelected() {
     openPlantPath({ pages: pages.filter((p) => selected.has(p.id)).map((p) => p.id) });
     clearSelection();
@@ -431,7 +425,6 @@
     return meta?.title || t("common.untitled");
   }
 
-  /** First failure as "Title: reason", with a count of the rest. */
   function failureDetail(errors: BulkError[]): string {
     const first = errors[0];
     if (!first) return "";
@@ -515,7 +508,6 @@
 
   /* ---------------------------------------------------------------- context */
 
-  /** Right click anchors at the pointer; the context-menu key (clientX/Y = 0) at the row. */
   function anchor(e: MouseEvent): { x: number; y: number } {
     e.preventDefault();
     e.stopPropagation();
@@ -551,7 +543,6 @@
     e.dataTransfer.effectAllowed = "move";
   }
 
-  /** Split a `[match]`-marked snippet into plain and highlighted runs. Text only — never HTML. */
   function snippetParts(snippet: string): Array<{ text: string; mark: boolean }> {
     const parts: Array<{ text: string; mark: boolean }> = [];
     let buffer = "";
@@ -579,7 +570,6 @@
 
   const label = (p: PageMeta) => p.title || t("common.untitled");
 
-  /** Cards due today read amber, earlier than today rose, later muted. */
   function dueTone(next: number | null | undefined): "rose" | "amber" | "muted" {
     if (next == null) return "muted";
     const today = startOfToday();
@@ -613,7 +603,6 @@
     };
   }
 
-  /** Move focus to the card at `index`, scrolling its row into view and mounting it first when it is outside the window. */
   async function focusCard(index: number) {
     const pane = paneEl;
     const id = pages[index]?.id;
@@ -629,7 +618,6 @@
     gridEl?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"] .open-overlay`)?.focus();
   }
 
-  /** Keys on a focused card: arrows move between cards, X selects, S schedules, Delete trashes. */
   function onCardKey(e: KeyboardEvent, p: Row) {
     const target = e.target as HTMLElement;
     if (!target.classList.contains("open-overlay") || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -676,32 +664,45 @@
   {#each markParts(text) as part, i (i)}{#if part.mark}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}
 {/snippet}
 
-<section class="pane" aria-label={t("list.label")} bind:this={paneEl} onscroll={onPaneScroll}>
-  <div class="inner">
-    <header class="head">
-      <div class="head-text">
-        <span class="eyebrow">{eyebrow}</span>
-        <h1 class="display ellipsis" title={heading}>{heading}</h1>
-      </div>
-      <div class="head-meta">
-        {#if app.busy}
-          <span class="spinner" aria-hidden="true"></span>
-        {/if}
-        {#if !(app.busy && app.pages.length === 0)}
-          <span class="count">{plural(Math.round(countTween.current), "page")}</span>
-        {/if}
-        {#if filtersActive}
-          <button type="button" class="btn btn-ghost btn-sm" onclick={clearFilters}>
-            <Icon name="x" size={11} />
-            {t("list.clearFilters")}
-          </button>
-        {/if}
-      </div>
-    </header>
+<section class="view-shell" aria-label={t("list.label")}>
+  <!-- Flat Sticky Swiss Toolbar -->
+  <header class="view-bar lib-bar">
+    <div class="scope-crumb">
+      {#if app.folderFilter}
+        <span class="scope-icon" data-color={scopeFolderColor}>
+          <Icon name="folder" size={14} />
+        </span>
+      {:else if app.tagFilter}
+        <span class="scope-icon" data-color={scopeTagColor}>
+          <Icon name="hash" size={14} />
+        </span>
+      {:else}
+        <span class="scope-icon">
+          <Icon name="files" size={14} />
+        </span>
+      {/if}
 
-    <div class="toolbar">
+      <h1 class="display scope-title ellipsis" title={heading}>
+        {#if app.tagFilter}#{/if}{heading}
+      </h1>
+
+      {#if app.busy}
+        <span class="spinner bar-spin" aria-hidden="true"></span>
+      {:else if !(app.busy && app.pages.length === 0)}
+        <span class="scope-count mono-num">{Math.round(countTween.current)}</span>
+      {/if}
+
+      {#if filtersActive}
+        <button type="button" class="btn btn-xs btn-ghost clear-filter-btn" onclick={clearFilters}>
+          <Icon name="x" size={10} />
+          <span>{t("list.clearFilters")}</span>
+        </button>
+      {/if}
+    </div>
+
+    <div class="search-cluster">
       <div class="search">
-        <Icon name="search" size={14} class="search-icon" />
+        <Icon name="search" size={13} class="search-icon" />
         <input
           id="page-search"
           type="text"
@@ -738,346 +739,396 @@
       {:else if searching && !searchSaved}
         <button
           type="button"
-          class="btn btn-ghost btn-sm"
+          class="btn btn-sm btn-subtle"
           onclick={() => (saveName = app.search.trim())}
           title={t("search.saveHint")}
         >
-          <Icon name="plus" size={12} />
-          {t("search.save")}
+          <Icon name="plus" size={11} />
+          <span>{t("search.save")}</span>
         </button>
       {/if}
-
-      <div class="tools">
-        <Select
-          value={sortValue}
-          options={sortOptions}
-          icon="arrow-up-down"
-          ariaLabel={t("list.sort")}
-          onchange={(val) => setSort(val)}
-          size="sm"
-        />
-
-        <div class="seg" role="group" aria-label={t("list.layout")}>
-          <button
-            type="button"
-            class="seg-btn"
-            class:active={app.layout === "grid"}
-            aria-pressed={app.layout === "grid"}
-            title={t("list.grid")}
-            onclick={() => setLayout("grid")}
-          >
-            <Icon name="layout-grid" size={14} />
-          </button>
-          <button
-            type="button"
-            class="seg-btn"
-            class:active={app.layout === "list"}
-            aria-pressed={app.layout === "list"}
-            title={t("list.list")}
-            onclick={() => setLayout("list")}
-          >
-            <Icon name="rows-3" size={14} />
-          </button>
-        </div>
-
-        <button type="button" class="btn btn-primary" onclick={() => (app.importOpen = true)}>
-          <Icon name="plus" size={13} />
-          <span>{t("list.import")}</span>
-        </button>
-      </div>
     </div>
 
-    {#if app.loadError && pages.length > 0}
-      <div class="error-banner" role="status">
-        <Icon name="info" size={14} />
-        <span class="error-text">{t("list.loadFailed")} <em>{app.loadError}</em></span>
-        <button type="button" class="btn btn-ghost btn-sm" onclick={() => void reloadPages()}>
-          {t("list.retry")}
+    <div class="tools">
+      <Select
+        value={sortValue}
+        options={sortOptions}
+        icon="arrow-up-down"
+        ariaLabel={t("list.sort")}
+        onchange={(val) => setSort(val)}
+        size="sm"
+      />
+
+      <div class="seg" role="group" aria-label={t("list.layout")}>
+        <button
+          type="button"
+          class="seg-btn"
+          class:active={app.layout === "grid"}
+          aria-pressed={app.layout === "grid"}
+          title={t("list.grid")}
+          onclick={() => setLayout("grid")}
+        >
+          <Icon name="layout-grid" size={13} />
+        </button>
+        <button
+          type="button"
+          class="seg-btn"
+          class:active={app.layout === "list"}
+          aria-pressed={app.layout === "list"}
+          title={t("list.list")}
+          onclick={() => setLayout("list")}
+        >
+          <Icon name="rows-3" size={13} />
         </button>
       </div>
-    {/if}
 
+      <button type="button" class="btn btn-sm btn-primary" onclick={() => (app.importOpen = true)}>
+        <Icon name="plus" size={12} />
+        <span>{t("list.import")}</span>
+      </button>
+    </div>
+  </header>
 
-    {#if app.busy && app.pages.length === 0}
-      <div class="grid" class:list={app.layout === "list"} aria-hidden="true">
-        {#each Array(6) as _, i (i)}
-          <div class="skel"></div>
+  {#if app.savedSearches.length > 0}
+    <div class="saved-strip" role="region" aria-label={t("sidebar.savedSearches")}>
+      <span class="saved-label"><Icon name="search" size={11} /></span>
+      <div class="saved-pills">
+        {#each app.savedSearches as s (s.name)}
+          {@const active = app.search.trim() === s.query.trim()}
+          <button
+            type="button"
+            class="saved-pill"
+            class:active
+            title={s.query}
+            onclick={() => toggleSavedSearch(s.query)}
+          >
+            <span class="ellipsis">{s.name}</span>
+          </button>
         {/each}
       </div>
-    {:else if app.loadError && pages.length === 0}
-      <div class="empty">
-        <span class="empty-icon danger"><Icon name="info" size={20} /></span>
-        <strong>{t("list.loadFailed")}</strong>
-        <span class="detail">{app.loadError}</span>
-        <button type="button" class="btn btn-sm" onclick={() => void reloadPages()}>
-          {t("list.retry")}
-        </button>
-      </div>
-    {:else if pages.length === 0}
-      <div class="empty" in:fade={{ duration: reducedMotion() ? 0 : 160 }}>
-        <Illustration
-          name={app.search ? "magnifier-leaf" : filtersActive ? "empty-pot" : "seedling"}
-          size={112}
-          animate
-        />
-        <strong>
-          {app.search
-            ? t("list.noMatch", { query: app.search })
-            : filtersActive
-              ? t("list.emptyFilter")
-              : t("list.empty")}
-        </strong>
-        <span>
-          {app.search
-            ? t("list.noMatchHint")
-            : filtersActive
-              ? t("list.emptyFilterHint")
-              : t("list.emptyHint")}
-        </span>
-        <div class="empty-actions">
-          {#if app.search}
-            <button type="button" class="btn btn-sm" onclick={clearSearch}>{t("list.clearSearch")}</button>
-          {/if}
-          {#if filtersActive}
-            <button type="button" class="btn btn-sm" onclick={clearFilters}>{t("list.clearFilters")}</button>
-          {:else if !app.search}
-            <button type="button" class="btn btn-primary btn-sm" onclick={() => (app.importOpen = true)}>
-              <Icon name="plus" size={12} />
-              {t("list.importPage")}
-              <kbd class="kbd">I</kbd>
-            </button>
-          {/if}
-        </div>
-      </div>
-    {:else}
-      <div class="stage" bind:this={stageEl}>
-        {#key app.layout}
-          <div
-            class="grid"
-            bind:this={gridEl}
-            style:padding-top="{padTop}px"
-            style:padding-bottom="{padBottom}px"
-            class:list={app.layout === "list"}
-            class:selecting={selected.size > 0}
-            in:swap
-            out:swap
-          >
-            {#each shown as p, i (p.id)}
-              {@const index = range.first * cols + i}
-              {@const due = dueInfo(p.nextReview)}
-              {@const tone = dueTone(p.nextReview)}
-              {@const selectedRow = selected.has(p.id)}
-              <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-              <article
-                class="page"
-                class:selected={selectedRow}
-                use:enter={index}
-                aria-posinset={index + 1}
-                aria-setsize={pages.length}
-                data-id={p.id}
-                draggable="true"
-                ondragstart={(e) => onDragStart(e, p)}
-                oncontextmenu={(e) => openPageMenu(e, p)}
-                onkeydown={(e) => onCardKey(e, p)}
-              >
-                <button
-                  type="button"
-                  class="open-overlay"
-                  aria-label={label(p)}
-                  onclick={(e) => onOpenPage(e, p.id)}
-                ></button>
-                {#if app.layout === "grid"}
-                  <div class="preview" class:no-preview={!app.previews[p.id]} data-color={folderLook(p.folder).color} aria-hidden="true">
-                    <div class="preview-inner">
-                      {#if app.previews[p.id]}
-                        <Miniature digest={app.previews[p.id]} />
-                      {:else if p.ext?.look?.icon}
-                        <span class="placeholder-emoji">{p.ext.look.icon}</span>
-                      {:else}
-                        <Icon name="leaf" size={22} />
-                      {/if}
-                    </div>
-                  </div>
-                {/if}
-                <div class="page-open">
-                  <span class="thumb" data-color={folderLook(p.folder).color}>
-                    {#if p.ext?.look?.icon}<span class="thumb-emoji">{p.ext.look.icon}</span>{:else}<Icon name="leaf" size={15} />{/if}
-                  </span>
-                  <span class="page-body">
-                    <span class="page-title">{@render marked(label(p))}</span>
-                    {#if searching && p.snippet}
-                      <span class="note snippet">
-                        {#each snippetParts(p.snippet) as part, j (j)}
-                          {#if part.mark}<mark>{part.text}</mark>{:else}{part.text}{/if}
-                        {/each}
-                      </span>
-                    {:else if p.note}
-                      <span class="note">{@render marked(p.note)}</span>
-                    {/if}
-                    {#if app.layout === "grid" || (p.folder && p.folder !== app.folderFilter) || p.tags.length > 0}
-                      <span class="meta">
-                        {#if p.folder && p.folder !== app.folderFilter}
-                          <button
-                            type="button"
-                            class="loc chip-link"
-                            style:color={folderLook(p.folder).color ? `var(--c-${folderLook(p.folder).color})` : undefined}
-                            title={t("list.showFolder", { folder: p.folder })}
-                            onclick={() => void showFolder(p.folder!)}
-                          >
-                            <Icon name="folder" size={11} /><span class="ellipsis">{p.folder}</span>
-                          </button>
-                        {/if}
-                        {#each p.tags.slice(0, 3) as tag (tag)}
-                          <button
-                            type="button"
-                            class="chip chip-muted chip-link"
-                            data-color={tagColor(tag)}
-                            title={t("list.showTag", { tag })}
-                            onclick={() => void showTag(tag)}
-                            oncontextmenu={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              app.lookEdit = { kind: "tag", key: tag };
-                            }}
-                          >
-                            {tag}
-                          </button>
-                        {/each}
-                        {#if p.tags.length > 3}
-                          <span class="chip chip-muted">+{p.tags.length - 3}</span>
-                        {/if}
-                        {#if app.layout === "grid"}
-                          <span class="leaf-slot"><VitalityLeaf meta={p} size={16} /></span>
-                        {/if}
-                      </span>
-                    {/if}
-                  </span>
-                </div>
-                <span class="page-side">
-                  <label class="check">
-                    <input
-                      type="checkbox"
-                      class="cbx"
-                      checked={selectedRow}
-                      onclick={(e) => toggleSelect(p.id, e.shiftKey)}
-                      aria-label={t("list.select", { title: label(p) })}
-                    />
-                  </label>
-                  {#if app.layout === "list"}
-                    <span class="leaf-col"><VitalityLeaf meta={p} size={16} /></span>
-                  {/if}
-                  <span class="due-slot">
-                    {#if due}
-                      <span
-                        class="chip due"
-                        class:chip-muted={tone === "muted"}
-                        data-color={tone === "muted" ? undefined : tone}
-                      >
-                        {due.label}
-                      </span>
-                    {/if}
-                  </span>
-                </span>
-                <span class="quick">
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-icon"
-                    aria-label={t("list.scheduleFor", { title: label(p) })}
-                    title={`${t("list.schedule")} (S)`}
-                    aria-haspopup="menu"
-                    disabled={app.review.presets.length === 0}
-                    onclick={(e) => openScheduleMenu(anchor(e), p)}
-                  >
-                    <Icon name="calendar-clock" size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-icon"
-                    aria-label={t("list.moreFor", { title: label(p) })}
-                    title={t("list.menu")}
-                    aria-haspopup="menu"
-                    onclick={(e) => openPageMenu(e, p)}
-                  >
-                    <Icon name="dots-three" size={14} />
-                  </button>
-                </span>
-              </article>
-            {/each}
-          </div>
-        {/key}
-      </div>
-    {/if}
+    </div>
+  {/if}
 
-    {#if selectedIds.length > 0}
-      <div class="bulk" role="group" aria-label={t("list.bulk")} in:fly={barIn()} out:fly={barOut()}>
-        <label class="bulk-all">
-          <input
-            type="checkbox"
-            class="cbx"
-            bind:this={selectAllEl}
-            checked={allSelected}
-            onchange={toggleAll}
-            aria-label={t("list.selectAll")}
-          />
-        </label>
-        <span class="bulk-count">{t("list.selected", { count: selectedIds.length })}</span>
-        <div class="bulk-actions">
-          <button type="button" class="btn btn-sm" onclick={plantSelected}>
-            <Icon name="leaf" size={13} />
-            {t("list.bulkPlant")}
+  <div class="view-scroll" bind:this={paneEl} onscroll={onPaneScroll}>
+    <div class="inner" class:list-inner={app.layout === "list"}>
+      {#if app.loadError && pages.length > 0}
+        <div class="error-banner" role="status">
+          <Icon name="info" size={14} />
+          <span class="error-text">{t("list.loadFailed")} <em>{app.loadError}</em></span>
+          <button type="button" class="btn btn-ghost btn-sm" onclick={() => void reloadPages()}>
+            {t("list.retry")}
           </button>
-          <button type="button" class="btn btn-sm" onclick={() => void movePages(selectedIds)}>
-            <Icon name="folder" size={13} />
-            {t("list.move")}
+        </div>
+      {/if}
+
+      {#if app.busy && app.pages.length === 0}
+        <div class="grid" class:list={app.layout === "list"} aria-hidden="true">
+          {#each Array(8) as _, i (i)}
+            <div class="skel"></div>
+          {/each}
+        </div>
+      {:else if app.loadError && pages.length === 0}
+        <div class="empty">
+          <span class="empty-icon danger"><Icon name="info" size={18} /></span>
+          <strong>{t("list.loadFailed")}</strong>
+          <span class="detail">{app.loadError}</span>
+          <button type="button" class="btn btn-sm" onclick={() => void reloadPages()}>
+            {t("list.retry")}
           </button>
-          <div class="tag-input">
-            <input
-              type="text"
-              bind:value={tagDraft}
-              placeholder={t("list.tagsPlaceholder")}
-              aria-label={t("list.tagsLabel")}
-              spellcheck="false"
-              autocomplete="off"
-            />
+        </div>
+      {:else if pages.length === 0}
+        <div class="empty" in:fade={{ duration: reducedMotion() ? 0 : 160 }}>
+          <span class="empty-icon">
+            <Icon name={app.search ? "search" : filtersActive ? "folder" : "files"} size={18} />
+          </span>
+          <strong>
+            {app.search
+              ? t("list.noMatch", { query: app.search })
+              : filtersActive
+                ? t("list.emptyFilter")
+                : t("list.empty")}
+          </strong>
+          <span>
+            {app.search
+              ? t("list.noMatchHint")
+              : filtersActive
+                ? t("list.emptyFilterHint")
+                : t("list.emptyHint")}
+          </span>
+          <div class="empty-actions">
+            {#if app.search}
+              <button type="button" class="btn btn-sm" onclick={clearSearch}>{t("list.clearSearch")}</button>
+            {/if}
+            {#if filtersActive}
+              <button type="button" class="btn btn-sm" onclick={clearFilters}>{t("list.clearFilters")}</button>
+            {:else if !app.search}
+              <button type="button" class="btn btn-primary btn-sm" onclick={() => (app.importOpen = true)}>
+                <Icon name="plus" size={12} />
+                <span>{t("list.importPage")}</span>
+                <kbd class="kbd">I</kbd>
+              </button>
+            {/if}
           </div>
-          <button type="button" class="btn btn-sm" onclick={() => void bulkTags("add")}>
-            <Icon name="plus" size={12} />
-            {t("list.addTags")}
-          </button>
-          <button type="button" class="btn btn-sm" onclick={() => void bulkTags("remove")}>
-            <Icon name="x" size={12} />
-            {t("list.removeTags")}
-          </button>
-          <div class="schedule">
-            <Select
-              value={scheduleMinutes}
-              options={scheduleOptions}
-              ariaLabel={t("list.scheduleLabel")}
-              onchange={(val) => (scheduleMinutes = val)}
-              size="sm"
-              align="right"
-              disabled={scheduleOptions.length === 0}
-            />
+        </div>
+      {:else}
+        <div class="stage" bind:this={stageEl}>
+          {#key app.layout}
+            <div
+              class="grid"
+              bind:this={gridEl}
+              style:padding-top="{padTop}px"
+              style:padding-bottom="{padBottom}px"
+              class:list={app.layout === "list"}
+              class:selecting={selected.size > 0}
+              in:swap
+              out:swap
+            >
+              {#each shown as p, i (p.id)}
+                {@const index = range.first * cols + i}
+                {@const due = dueInfo(p.nextReview)}
+                {@const tone = dueTone(p.nextReview)}
+                {@const selectedRow = selected.has(p.id)}
+                <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+                <article
+                  class="page"
+                  class:selected={selectedRow}
+                  use:enter={index}
+                  aria-posinset={index + 1}
+                  aria-setsize={pages.length}
+                  data-id={p.id}
+                  draggable="true"
+                  ondragstart={(e) => onDragStart(e, p)}
+                  oncontextmenu={(e) => openPageMenu(e, p)}
+                  onkeydown={(e) => onCardKey(e, p)}
+                >
+                  <button
+                    type="button"
+                    class="open-overlay"
+                    aria-label={label(p)}
+                    onclick={(e) => onOpenPage(e, p.id)}
+                  ></button>
+
+                  {#if app.layout === "grid"}
+                    <div
+                      class="preview"
+                      class:no-preview={!app.previews[p.id]}
+                      aria-hidden="true"
+                    >
+                      <div class="preview-inner">
+                        {#if app.previews[p.id]}
+                          <Miniature digest={app.previews[p.id]} />
+                        {:else if p.ext?.look?.icon}
+                          <span class="placeholder-emoji">{p.ext.look.icon}</span>
+                        {:else}
+                          <div class="placeholder-lines">
+                            <span class="pl-title"></span>
+                            <span class="pl-line w-85"></span>
+                            <span class="pl-line w-92"></span>
+                            <span class="pl-line w-62"></span>
+                          </div>
+                        {/if}
+                      </div>
+                    </div>
+                  {/if}
+
+                  <div class="page-open">
+                    <span class="thumb">
+                      <PageIcon page={p} size={14} />
+                    </span>
+
+                    <span class="page-body">
+                      <span class="page-title">{@render marked(label(p))}</span>
+                      {#if searching && p.snippet}
+                        <span class="note snippet">
+                          {#each snippetParts(p.snippet) as part, j (j)}
+                            {#if part.mark}<mark>{part.text}</mark>{:else}{part.text}{/if}
+                          {/each}
+                        </span>
+                      {:else if p.note}
+                        <span class="note">{@render marked(p.note)}</span>
+                      {/if}
+                      {#if app.layout === "grid" || (p.folder && p.folder !== app.folderFilter) || p.tags.length > 0}
+                        <span class="meta">
+                          {#if p.folder && p.folder !== app.folderFilter}
+                            <button
+                              type="button"
+                              class="loc chip-link"
+                              style:color={folderLook(p.folder).color ? `var(--c-${folderLook(p.folder).color})` : undefined}
+                              title={t("list.showFolder", { folder: p.folder })}
+                              onclick={() => void showFolder(p.folder!)}
+                            >
+                              <Icon name="folder" size={10} />
+                              <span class="ellipsis">{p.folder}</span>
+                            </button>
+                          {/if}
+                          {#each p.tags.slice(0, 3) as tag (tag)}
+                            <button
+                              type="button"
+                              class="tag-link chip-link"
+                              data-color={tagColor(tag)}
+                              title={t("list.showTag", { tag })}
+                              onclick={() => void showTag(tag)}
+                              oncontextmenu={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                app.lookEdit = { kind: "tag", key: tag };
+                              }}
+                            >
+                              #{tag}
+                            </button>
+                          {/each}
+                          {#if p.tags.length > 3}
+                            <span class="tag-more">+{p.tags.length - 3}</span>
+                          {/if}
+                          {#if app.layout === "grid"}
+                            <span class="leaf-slot"><VitalityLeaf meta={p} size={13} /></span>
+                          {/if}
+                        </span>
+                      {/if}
+                    </span>
+                  </div>
+
+                  <span class="page-side">
+                    <label class="check">
+                      <input
+                        type="checkbox"
+                        class="cbx"
+                        checked={selectedRow}
+                        onclick={(e) => toggleSelect(p.id, e.shiftKey)}
+                        aria-label={t("list.select", { title: label(p) })}
+                      />
+                    </label>
+                    {#if app.layout === "list"}
+                      <span class="leaf-col"><VitalityLeaf meta={p} size={13} /></span>
+                    {/if}
+                    <span class="due-slot">
+                      {#if due}
+                        <span class="due mono-num" data-tone={tone}>
+                          <span class="due-dot" aria-hidden="true"></span>
+                          <span>{due.label}</span>
+                        </span>
+                      {/if}
+                    </span>
+                    {#if app.layout === "list"}
+                      <span class="date-col mono-num">{fmtDate(p.updatedAt)}</span>
+                    {/if}
+                  </span>
+
+                  <span class="quick">
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-icon"
+                      aria-label={t("list.scheduleFor", { title: label(p) })}
+                      title={`${t("list.schedule")} (S)`}
+                      aria-haspopup="menu"
+                      disabled={app.review.presets.length === 0}
+                      onclick={(e) => openScheduleMenu(anchor(e), p)}
+                    >
+                      <Icon name="calendar-clock" size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-icon"
+                      aria-label={t("list.moreFor", { title: label(p) })}
+                      title={t("list.menu")}
+                      aria-haspopup="menu"
+                      onclick={(e) => openPageMenu(e, p)}
+                    >
+                      <Icon name="dots-three" size={13} />
+                    </button>
+                  </span>
+                </article>
+              {/each}
+            </div>
+          {/key}
+        </div>
+      {/if}
+
+      {#if selectedIds.length > 0}
+        <div class="bulk-dock" role="group" aria-label={t("list.bulk")} in:fly={barIn()} out:fly={barOut()}>
+          <div class="bulk-left">
+            <label class="bulk-all">
+              <input
+                type="checkbox"
+                class="cbx"
+                bind:this={selectAllEl}
+                checked={allSelected}
+                onchange={toggleAll}
+                aria-label={t("list.selectAll")}
+              />
+            </label>
+            <span class="bulk-badge mono-num">{selectedIds.length}</span>
+            <span class="bulk-count">{t("list.selected", { count: selectedIds.length })}</span>
+          </div>
+
+          <span class="bulk-sep" aria-hidden="true"></span>
+
+          <div class="bulk-actions">
+            <button type="button" class="btn btn-sm" onclick={plantSelected}>
+              <Icon name="tree-structure" size={13} />
+              <span>{t("list.bulkPlant")}</span>
+            </button>
+            <button type="button" class="btn btn-sm" onclick={() => void movePages(selectedIds)}>
+              <Icon name="folder" size={13} />
+              <span>{t("list.move")}</span>
+            </button>
+
+            <div class="bulk-tag-group">
+              <input
+                type="text"
+                bind:value={tagDraft}
+                placeholder={t("list.tagsPlaceholder")}
+                aria-label={t("list.tagsLabel")}
+                spellcheck="false"
+                autocomplete="off"
+              />
+              <button type="button" class="btn btn-sm" onclick={() => void bulkTags("add")} title={t("list.addTags")}>
+                <Icon name="plus" size={11} />
+                <span>{t("list.addTags")}</span>
+              </button>
+              <button type="button" class="btn btn-sm" onclick={() => void bulkTags("remove")} title={t("list.removeTags")}>
+                <Icon name="minus" size={11} />
+              </button>
+            </div>
+
+            <div class="schedule">
+              <Select
+                value={scheduleMinutes}
+                options={scheduleOptions}
+                ariaLabel={t("list.scheduleLabel")}
+                onchange={(val) => (scheduleMinutes = val)}
+                size="sm"
+                align="right"
+                disabled={scheduleOptions.length === 0}
+              />
+              <button
+                type="button"
+                class="btn btn-sm"
+                disabled={scheduleOptions.length === 0}
+                onclick={() => void bulkSchedule()}
+              >
+                <Icon name="calendar-clock" size={13} />
+                <span>{t("list.schedule")}</span>
+              </button>
+            </div>
+
+            <button type="button" class="btn btn-sm btn-danger" onclick={() => void deletePages(selectedIds)}>
+              <Icon name="trash-2" size={13} />
+              <span>{t("list.trash")}</span>
+            </button>
             <button
               type="button"
-              class="btn btn-sm"
-              disabled={scheduleOptions.length === 0}
-              onclick={() => void bulkSchedule()}
+              class="btn btn-ghost btn-sm btn-icon"
+              aria-label={t("list.clearSelection")}
+              title={t("list.clearSelection")}
+              onclick={clearSelection}
             >
-              <Icon name="calendar-clock" size={13} />
-              {t("list.schedule")}
+              <Icon name="x" size={13} />
             </button>
           </div>
-          <button type="button" class="btn btn-sm btn-danger-soft" onclick={() => void deletePages(selectedIds)}>
-            <Icon name="trash-2" size={13} />
-            {t("list.trash")}
-          </button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick={clearSelection}>
-            {t("list.clearSelection")}
-          </button>
         </div>
-      </div>
-    {/if}
+      {/if}
+    </div>
   </div>
 </section>
 
@@ -1092,123 +1143,201 @@
 {/if}
 
 <style>
-  .pane {
-    height: 100%;
-    overflow-y: auto;
-  }
-  .inner {
-    max-width: var(--content-w);
-    margin: 0 auto;
-    padding: 48px 40px 72px;
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-  }
-
-  .head {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 24px;
+  /* ---- Sticky Flat Toolbar ---- */
+  .lib-bar {
+    gap: 10px 14px;
     flex-wrap: wrap;
-  }
-  .head-text {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  h1 {
-    font-size: var(--fs-3xl);
-    padding-bottom: 2px;
-  }
-  .head-meta {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 10px;
+    padding-top: 6px;
     padding-bottom: 6px;
-    color: var(--muted);
-  }
-  .count {
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-xs);
-    font-variant-numeric: tabular-nums;
   }
 
-  .toolbar {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--border);
-  }
-  .tools {
+  .scope-crumb {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-left: auto;
+    min-width: 0;
+    max-width: 300px;
   }
+
+  .scope-icon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    color: var(--muted);
+  }
+  .scope-icon[data-color] {
+    color: var(--chip-ink);
+  }
+
+  .scope-title {
+    font-size: var(--fs-md);
+    font-weight: 560;
+    min-width: 0;
+  }
+
+  .scope-count {
+    font-size: var(--fs-xs);
+    color: var(--muted);
+  }
+
+  .bar-spin {
+    width: 13px;
+    height: 13px;
+  }
+
+  .clear-filter-btn {
+    flex: none;
+  }
+
+  .search-cluster {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 200px;
+    max-width: 400px;
+  }
+
   .search {
     position: relative;
     display: flex;
     align-items: center;
     flex: 1;
-    min-width: 220px;
-    max-width: 440px;
+    min-width: 180px;
   }
   .search :global(.search-icon) {
     position: absolute;
-    left: 11px;
+    left: 9px;
     color: var(--muted);
     pointer-events: none;
   }
   .search input {
     width: 100%;
-    height: 32px;
-    padding-top: 0;
-    padding-bottom: 0;
-    padding-left: 32px;
-    padding-right: 40px;
-    background: var(--surface);
+    height: 28px;
+    min-height: 28px;
+    padding: 0 32px 0 28px;
+    background: var(--sunken);
+    border-color: var(--border);
+    font-size: var(--fs-xs);
+  }
+  .search input:hover {
+    border-color: var(--border-strong);
+  }
+  .search input:focus {
+    background: var(--bg);
+    border-color: var(--accent);
   }
   .save-name {
-    width: 200px;
-    height: 32px;
+    width: 160px;
+    height: 28px;
+    min-height: 28px;
+    font-size: var(--fs-xs);
   }
   .slash {
     position: absolute;
-    right: 8px;
+    right: 6px;
     pointer-events: none;
   }
   .clear {
     position: absolute;
-    right: 6px;
-    width: 24px;
-    height: 24px;
+    right: 4px;
+    width: 20px;
+    height: 20px;
     display: grid;
     place-items: center;
     border-radius: var(--radius-xs);
     color: var(--muted);
   }
   .clear:hover {
-    background: var(--sunken);
+    background: var(--surface-hover);
     color: var(--text);
   }
 
-  /* ---- Load failure, distinct from an empty library ---- */
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
+
+  /* ---- Saved Search Strip ---- */
+  .saved-strip {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 20px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  .saved-label {
+    flex: none;
+    display: inline-flex;
+    color: var(--muted);
+  }
+  .saved-pills {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+  .saved-pill {
+    display: inline-flex;
+    align-items: center;
+    max-width: 180px;
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--muted-strong);
+    font-size: var(--fs-2xs);
+    font-weight: 500;
+    transition:
+      background var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
+  }
+  .saved-pill:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+  .saved-pill.active {
+    background: var(--surface-active);
+    border-color: var(--border-hover);
+    color: var(--text);
+  }
+
+  /* ---- Main Container ---- */
+  .inner {
+    width: 100%;
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 20px 24px 88px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .inner.list-inner {
+    max-width: none;
+    padding: 0 0 88px;
+    gap: 0;
+  }
+
   .error-banner {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 12px;
-    border: 1px solid var(--danger);
+    padding: 10px 14px;
+    border: 1px solid var(--danger-border);
     border-radius: var(--radius-sm);
     background: var(--danger-soft);
     color: var(--danger);
     font-size: var(--fs-sm);
+  }
+  .list-inner .error-banner {
+    margin: 12px 20px;
   }
   .error-banner .error-text {
     flex: 1;
@@ -1224,69 +1353,94 @@
     overflow-wrap: anywhere;
   }
   .empty .detail {
-    color: var(--text);
-    opacity: 0.8;
+    color: var(--text-soft);
     overflow-wrap: anywhere;
     max-width: 44ch;
   }
   .empty .danger {
     background: var(--danger-soft);
+    border-color: var(--danger-border);
     color: var(--danger);
   }
 
-  /* ---- Bulk selection toolbar ---- */
-  /* Floats at the bottom of the pane while pages are selected. */
-  .bulk {
+  /* ---- Floating Bulk Action Dock ---- */
+  .bulk-dock {
     position: sticky;
-    bottom: 16px;
-    z-index: 5;
+    bottom: 18px;
+    z-index: var(--z-sticky);
+    align-self: center;
+    width: fit-content;
+    max-width: calc(100% - 32px);
     display: flex;
     align-items: center;
     gap: 10px;
     flex-wrap: wrap;
-    padding: 10px 12px;
+    padding: 7px 11px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--radius-md);
     background: var(--surface);
     box-shadow: var(--shadow);
+  }
+  .bulk-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
   }
   .bulk-all,
   .check {
     display: inline-flex;
     align-items: center;
   }
+  .bulk-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: var(--radius-xs);
+    background: var(--surface-active);
+    color: var(--text);
+    font-size: var(--fs-2xs);
+    font-weight: 600;
+  }
   .bulk-count {
-    font-size: var(--fs-sm);
-    color: var(--muted);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    color: var(--text-soft);
     white-space: nowrap;
+  }
+  .bulk-sep {
+    width: 1px;
+    height: 18px;
+    background: var(--border);
   }
   .bulk-actions {
     display: flex;
     align-items: center;
     gap: 6px;
     flex-wrap: wrap;
-    margin-left: auto;
   }
-  .tag-input input {
-    width: 124px;
-    padding: 4px 8px;
-    font-size: var(--fs-sm);
-    background: var(--surface);
-  }
-  .schedule {
-    display: flex;
+  .bulk-tag-group {
+    display: inline-flex;
     align-items: center;
     gap: 4px;
   }
-  .btn-danger-soft {
-    color: var(--danger);
+  .bulk-tag-group input {
+    width: 116px;
+    height: 26px;
+    min-height: 26px;
+    padding: 0 8px;
+    font-size: var(--fs-xs);
+    background: var(--bg);
   }
-  .btn-danger-soft:hover {
-    background: var(--danger-soft);
+  .schedule {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
   }
 
-  /* ---- Grid: bento cards ---- */
-  /* Grid and list sit in the same cell so a layout switch can crossfade them. */
+  /* ---- Grid: Crisp Flat Low-Radius Tiles ---- */
   .stage {
     display: grid;
   }
@@ -1294,8 +1448,8 @@
     grid-area: 1 / 1;
     min-width: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 16px;
+    grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+    gap: 14px;
     align-content: start;
   }
 
@@ -1304,31 +1458,23 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    background: var(--surface);
+    background: var(--bg);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    box-shadow: none;
     transition:
-      border-color var(--t-med) var(--ease-out),
-      box-shadow var(--t-med) var(--ease-out),
-      background var(--t-med) var(--ease-out),
-      transform var(--t-med) var(--ease-out);
+      border-color var(--t-fast) var(--ease-out),
+      background var(--t-fast) var(--ease-out);
   }
   .page:hover {
     border-color: var(--border-hover);
-    box-shadow: var(--shadow);
   }
   .grid:not(.list) .page {
     overflow: hidden;
   }
-  .grid:not(.list) .page:hover {
-    transform: translateY(-2px);
-  }
 
-  /* First load and filter changes cascade in; any other new card only fades. */
   .page:global(.enter) {
     animation: card-in var(--t-enter) var(--ease-out) backwards;
-    animation-delay: calc(var(--i, 0) * 40ms);
+    animation-delay: calc(var(--i, 0) * 26ms);
   }
   .page:global(.fresh) {
     animation: card-fade var(--t-fast) var(--ease-out) backwards;
@@ -1336,7 +1482,7 @@
   @keyframes card-in {
     from {
       opacity: 0;
-      transform: translateY(10px);
+      transform: translateY(5px);
     }
   }
   @keyframes card-fade {
@@ -1344,13 +1490,14 @@
       opacity: 0;
     }
   }
+
   .page.selected {
-    border-color: var(--leaf);
-    box-shadow: 0 0 0 1px var(--leaf);
+    border-color: var(--accent);
   }
   .page.selected .page-open {
-    background: var(--leaf-soft);
+    background: var(--accent-soft);
   }
+
   .open-overlay {
     position: absolute;
     inset: 0;
@@ -1361,9 +1508,10 @@
     cursor: pointer;
   }
   .open-overlay:focus-visible {
-    outline: 2px solid var(--leaf);
-    outline-offset: -2px;
+    outline: 1.5px solid var(--focus-ring);
+    outline-offset: -1.5px;
   }
+
   .page-open {
     position: relative;
     z-index: 1;
@@ -1373,44 +1521,37 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 10px;
-    padding: 14px 16px 16px;
+    gap: 6px;
+    padding: 11px 13px 12px;
     text-align: left;
     border-radius: inherit;
   }
   .grid:not(.list) .page-open {
     border-radius: 0;
   }
-  /* The grid shows the page itself; the icon lives in its preview. */
   .grid:not(.list) .thumb {
     display: none;
   }
   .thumb {
     flex: none;
-    width: 30px;
-    height: 30px;
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-sm);
-    background: var(--leaf-soft);
-    color: var(--leaf);
+    display: inline-flex;
   }
+
   .page-body {
     flex: 1;
     width: 100%;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 4px;
   }
+
   .page-title {
-    font-family: var(--font-display);
-    font-variation-settings: var(--font-display-settings);
-    font-size-adjust: none;
-    font-size: calc(var(--fs-lg) * var(--display-size-adjust));
-    font-weight: var(--display-weight);
-    line-height: 1.25;
-    letter-spacing: var(--display-tracking);
+    font-family: var(--font);
+    font-size: var(--fs-sm);
+    font-weight: 540;
+    line-height: 1.32;
+    letter-spacing: -0.01em;
     color: var(--text);
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -1419,9 +1560,10 @@
     overflow: hidden;
     overflow-wrap: anywhere;
   }
+
   .note {
-    font-size: var(--fs-sm);
-    line-height: 1.55;
+    font-size: var(--fs-xs);
+    line-height: 1.48;
     color: var(--muted);
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -1430,18 +1572,16 @@
     overflow: hidden;
     overflow-wrap: anywhere;
   }
-  /* Matched search terms: tinted without touching metrics, so lines never reflow. */
+
   mark {
     background: var(--warn-soft);
     color: var(--text);
     border-radius: 2px;
-    padding: 0;
-    box-shadow:
-      0 0 0 1px var(--warn-soft),
-      inset 0 -1px 0 var(--warn-border);
+    padding: 0 1px;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
   }
+
   .meta {
     display: flex;
     align-items: center;
@@ -1453,14 +1593,14 @@
   .page-open .meta {
     pointer-events: none;
   }
+
   .loc {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    margin-right: 2px;
-    max-width: 140px;
+    gap: 3px;
+    max-width: 126px;
     min-width: 0;
-    font-size: var(--fs-xs);
+    font-size: var(--fs-2xs);
     color: var(--muted);
   }
   .loc :global(svg) {
@@ -1471,31 +1611,37 @@
     cursor: pointer;
   }
   button.loc.chip-link {
-    padding: 0;
-    border: none;
-    background: none;
-    font: inherit;
-    font-size: var(--fs-xs);
+    font-family: inherit;
+    transition: color var(--t-fast) var(--ease-out);
   }
   button.loc.chip-link:hover {
-    color: var(--leaf);
+    color: var(--text);
   }
-  button.chip.chip-link {
-    border: none;
-    font-family: inherit;
+
+  .tag-link {
+    display: inline-flex;
+    align-items: center;
+    font-size: var(--fs-2xs);
+    color: var(--muted);
+    transition: color var(--t-fast) var(--ease-out);
   }
-  button.chip.chip-link:not([data-color]):hover {
-    color: var(--leaf);
+  .tag-link[data-color] {
+    color: var(--chip-ink);
   }
-  button.chip.chip-link[data-color]:hover {
-    filter: brightness(0.94);
+  .tag-link:hover {
+    color: var(--text);
   }
+  .tag-more {
+    font-size: var(--fs-2xs);
+    color: var(--muted);
+  }
+
   .page-side {
     position: absolute;
     z-index: 2;
-    top: 8px;
-    right: 8px;
-    left: 8px;
+    top: 7px;
+    right: 7px;
+    left: 7px;
     display: flex;
     justify-content: flex-end;
     align-items: center;
@@ -1505,14 +1651,16 @@
   .page-side > :global(*) {
     pointer-events: auto;
   }
+
   .check {
     margin-right: auto;
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    width: 22px;
+    height: 22px;
+    border-radius: var(--radius-xs);
+    background: var(--bg);
+    border: 1px solid var(--border);
     opacity: 0;
     transition: opacity var(--t-fast) var(--ease-out);
   }
@@ -1523,17 +1671,17 @@
     opacity: 1;
   }
 
-  /* Checkbox: the tick springs in. */
+  /* Crisp flat checkbox */
   .cbx {
     appearance: none;
     -webkit-appearance: none;
     position: relative;
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
     margin: 0;
     border: 1px solid var(--border-input);
-    border-radius: 4px;
-    background: var(--surface);
+    border-radius: 3px;
+    background: var(--bg);
     cursor: pointer;
     transition:
       background var(--t-fast) var(--ease-out),
@@ -1544,19 +1692,19 @@
   }
   .cbx:checked,
   .cbx:indeterminate {
-    background: var(--leaf);
-    border-color: var(--leaf);
+    background: var(--accent-fill);
+    border-color: var(--accent-fill);
   }
   .cbx::after {
     content: "";
     position: absolute;
     inset: 1px;
     background: var(--on-accent);
-    -webkit-mask: var(--tick) center / 11px no-repeat;
-    mask: var(--tick) center / 11px no-repeat;
+    -webkit-mask: var(--tick) center / 10px no-repeat;
+    mask: var(--tick) center / 10px no-repeat;
     --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M232.49 80.49l-128 128a12 12 0 0 1-17 0l-56-56a12 12 0 1 1 17-17L96 183 215.51 63.51a12 12 0 0 1 17 17Z'/%3E%3C/svg%3E");
     transform: scale(0);
-    transition: transform 300ms var(--ease-spring);
+    transition: transform 180ms var(--ease-out);
   }
   .cbx:checked::after,
   .cbx:indeterminate::after {
@@ -1566,13 +1714,34 @@
     --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M228 128a12 12 0 0 1-12 12H40a12 12 0 0 1 0-24h176a12 12 0 0 1 12 12Z'/%3E%3C/svg%3E");
   }
 
-  /* Due chips: rose when overdue, amber when due today, muted otherwise. */
+  /* Whisper-quiet minimal corner status tag on grid tiles */
   .due {
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-2xs);
-    letter-spacing: 0;
-    text-transform: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10.5px;
+    line-height: 1.2;
+    color: var(--muted-strong);
+    white-space: nowrap;
+  }
+  .due-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    flex: none;
+    background: var(--muted);
+  }
+  .due[data-tone="rose"] .due-dot {
+    background: var(--danger);
+  }
+  .due[data-tone="amber"] .due-dot {
+    background: var(--warn);
+  }
+  .grid:not(.list) .due {
+    padding: 2px 6px;
+    border-radius: var(--radius-xs);
+    background: var(--bg);
+    border: 1px solid var(--border);
   }
   .due-slot {
     display: flex;
@@ -1585,70 +1754,119 @@
     pointer-events: auto;
   }
   .leaf-col {
-    width: 20px;
+    width: 18px;
     display: grid;
     place-items: center;
   }
+  .date-col {
+    display: none;
+  }
 
-  /* Quick actions rise in over the preview's corner on hover or focus. */
+  /* Hover quick actions over the preview corner */
   .quick {
     position: absolute;
     z-index: 2;
-    right: 8px;
+    right: 7px;
     top: 84px;
     display: flex;
     gap: 4px;
     opacity: 0;
-    transform: translateY(3px);
     pointer-events: none;
-    transition:
-      opacity var(--t-fast) var(--ease-out),
-      transform var(--t-fast) var(--ease-out);
+    transition: opacity var(--t-fast) var(--ease-out);
   }
   .page:hover .quick,
   .page:focus-within .quick {
     opacity: 1;
-    transform: none;
     pointer-events: auto;
   }
-  .grid:not(.list) .due,
-  .grid:not(.list) .quick .btn {
-    box-shadow: var(--shadow);
-  }
   .quick .btn {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text-soft);
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    color: var(--muted-strong);
   }
   .quick .btn:hover:not(:disabled) {
-    background: var(--sunken);
+    background: var(--surface-hover);
     color: var(--text);
   }
 
-  /* ---- List: document rows separated by hairlines ---- */
+  /* ---- Preview Viewport (Flat hairline frame, zero dot-grid) ---- */
+  .preview {
+    height: 116px;
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+    background: var(--raised);
+    pointer-events: none;
+  }
+  .list .preview {
+    display: none;
+  }
+  .preview-inner {
+    width: 100%;
+    height: 100%;
+  }
+  .preview.no-preview {
+    background: var(--raised);
+  }
+  .no-preview .preview-inner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .placeholder-lines {
+    width: 100%;
+    height: 100%;
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+  }
+  .pl-title {
+    display: block;
+    width: 44%;
+    height: 5px;
+    border-radius: 2px;
+    background: var(--border-strong);
+  }
+  .pl-line {
+    display: block;
+    height: 3.5px;
+    border-radius: 2px;
+    background: var(--border);
+  }
+  .pl-line.w-85 {
+    width: 85%;
+  }
+  .pl-line.w-92 {
+    width: 92%;
+  }
+  .pl-line.w-62 {
+    width: 62%;
+  }
+  .placeholder-emoji {
+    font-size: var(--fs-2xl);
+    line-height: 1;
+  }
+
+  /* ---- List View: Full-Bleed Hairline-Divided Linear Rows ---- */
   .grid.list {
     grid-template-columns: 1fr;
     gap: 0;
-  }
-  .toolbar + .stage .grid.list,
-  .toolbar + .grid.list {
-    margin-top: -24px;
   }
   .list .page {
     flex-direction: row;
     align-items: center;
     border: none;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--border-subtle);
     border-radius: 0;
     background: transparent;
+    padding: 0 16px;
   }
   .list .page:hover {
-    box-shadow: none;
-    background: var(--surface);
+    background: var(--surface-hover);
   }
   .list .page.selected {
-    box-shadow: none;
-    background: var(--leaf-soft);
+    background: var(--surface-active);
   }
   .list .page.selected .page-open {
     background: transparent;
@@ -1656,32 +1874,41 @@
   .list .page-open {
     flex-direction: row;
     align-items: center;
-    gap: 14px;
-    padding: 14px 8px;
+    gap: 10px;
+    padding: 9px 10px;
   }
   .list .page-body {
-    gap: 2px;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
   }
   .list .page-title {
-    font-family: var(--font);
-    font-size: var(--fs-base);
+    flex: 0 1 auto;
+    min-width: 0;
+    font-weight: 480;
     letter-spacing: 0;
-    -webkit-line-clamp: 1;
-    line-clamp: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
   }
   .list .note {
-    -webkit-line-clamp: 1;
-    line-clamp: 1;
-    font-size: var(--fs-sm);
+    flex: 1 3 0;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+    font-size: var(--fs-xs);
+    color: var(--muted);
   }
   .list .meta {
-    margin-top: 2px;
+    flex: none;
+    margin-top: 0;
+    margin-left: auto;
     padding-top: 0;
-  }
-  .list .loc {
-    font-family: var(--mono);
-    font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-2xs);
+    flex-wrap: nowrap;
+    gap: 8px;
   }
   .list .page-side {
     display: contents;
@@ -1691,112 +1918,95 @@
     position: relative;
     z-index: 2;
     flex: none;
-    margin: 0 0 0 6px;
+    margin: 0;
     background: transparent;
+    border-color: transparent;
   }
   .list .leaf-col {
     position: relative;
     z-index: 2;
     flex: none;
-    margin-right: 10px;
+    margin-right: 12px;
   }
   .list .due-slot {
     position: relative;
     z-index: 2;
     flex: none;
-    width: 124px;
+    width: 104px;
     margin-right: 10px;
+  }
+  .list .due[data-tone="rose"] {
+    color: var(--danger);
+  }
+  .list .due[data-tone="amber"] {
+    color: var(--warn);
+  }
+  .list .due[data-tone="muted"] {
+    color: var(--muted);
+  }
+  .list .due-dot {
+    display: none;
+  }
+  .list .date-col {
+    display: block;
+    position: relative;
+    z-index: 2;
+    flex: none;
+    width: 76px;
+    margin-right: 8px;
+    font-size: var(--fs-2xs);
+    color: var(--muted);
+    text-align: right;
   }
   .list .quick {
     position: static;
     flex: none;
-    transform: none;
-    padding-right: 8px;
-    opacity: 0.35;
+    padding-right: 2px;
+    opacity: 0;
     pointer-events: auto;
+  }
+  .list .quick .btn {
+    background: transparent;
+    border-color: transparent;
+  }
+  .list .quick .btn:hover:not(:disabled) {
+    background: var(--surface-active);
+    border-color: transparent;
   }
   .list .page:hover .quick,
   .list .page:focus-within .quick {
     opacity: 1;
   }
 
+  /* ---- Skeletons & Empty Actions ---- */
   .skel {
-    height: 248px;
+    height: 224px;
     border-radius: var(--radius);
     border: 1px solid var(--border);
-    background: var(--surface);
-    animation: pulse 1.6s ease-in-out infinite;
+    background: var(--raised);
+    animation: pulse 1.5s ease-in-out infinite;
   }
   .list .skel {
-    height: 64px;
+    height: 44px;
     border: none;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--border-subtle);
     border-radius: 0;
     background: transparent;
   }
   @keyframes pulse {
     50% {
-      opacity: 0.5;
+      opacity: 0.45;
     }
   }
-  .thumb[data-color] {
-    background: var(--chip-wash);
-    color: var(--chip-ink);
-  }
-  .thumb-emoji {
-    font-size: var(--fs-md);
-    line-height: 1;
-  }
-  .preview {
-    height: 120px;
-    border-bottom: 1px solid var(--border);
-    overflow: hidden;
-    color: var(--text);
-    pointer-events: none;
-  }
-  .list .preview {
-    display: none;
-  }
-  /* The frame clips; the picture inside eases up a hair when the card is hovered. */
-  .preview-inner {
-    width: 100%;
-    height: 100%;
-    transition: transform var(--t-med) var(--ease-out);
-  }
-  .grid:not(.list) .page:hover .preview-inner {
-    transform: scale(1.02);
-  }
-  .preview.no-preview {
-    background: var(--sunken);
-    color: var(--muted);
-  }
-  .no-preview .preview-inner {
-    display: grid;
-    place-items: center;
-  }
-  .preview.no-preview[data-color] {
-    background: var(--chip-wash);
-    color: var(--chip-ink);
-  }
-  .placeholder-emoji {
-    font-size: var(--fs-3xl);
-    line-height: 1;
-  }
+
   .empty-actions {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: 8px;
-    margin-top: 12px;
+    margin-top: 10px;
   }
   .empty-actions .btn {
     margin-top: 0;
-  }
-  .empty-actions .kbd {
-    margin-left: 2px;
-    background: transparent;
-    border-color: currentColor;
-    color: inherit;
-    opacity: 0.6;
   }
 </style>

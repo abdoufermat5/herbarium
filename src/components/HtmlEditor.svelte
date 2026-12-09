@@ -69,34 +69,34 @@
   }
 
   /**
-   * Warm, ink-tinted CSS variable syntax styling adapting to light/dark themes.
+   * Restrained Swiss syntax palette adapting cleanly to Neutral Carbon Dark & Pure White Light.
    */
   export const htmlHighlightStyle = HighlightStyle.define([
-    { tag: t.tagName, color: "var(--danger, #9f2f2d)", fontWeight: "500" },
-    { tag: t.angleBracket, color: "var(--muted, #6b6a68)" },
-    { tag: t.attributeName, color: "var(--warn, #956400)" },
-    { tag: t.attributeValue, color: "var(--leaf, #346538)" },
-    { tag: [t.string, t.character], color: "var(--leaf, #346538)" },
-    { tag: t.comment, color: "var(--muted, #6b6a68)", fontStyle: "italic" },
-    { tag: [t.documentMeta, t.processingInstruction], color: "var(--muted, #6b6a68)" },
-    { tag: t.operator, color: "var(--text-soft, #50555a)" },
-    { tag: t.keyword, color: "var(--danger, #9f2f2d)" },
-    { tag: t.propertyName, color: "var(--warn, #956400)" },
-    { tag: [t.definition(t.name), t.variableName], color: "var(--text, #2f3437)" },
-    { tag: t.number, color: "var(--info, #1f6c9f)" },
-    { tag: t.bool, color: "var(--danger, #9f2f2d)" },
-    { tag: t.escape, color: "var(--warn, #956400)" },
-    { tag: t.invalid, color: "var(--danger, #9f2f2d)", textDecoration: "underline" },
+    { tag: t.tagName, color: "var(--c-sky, #2f5ab5)", fontWeight: "500" },
+    { tag: t.angleBracket, color: "var(--muted, #6e6e77)" },
+    { tag: t.attributeName, color: "var(--c-amber, #9c6514)" },
+    { tag: t.attributeValue, color: "var(--c-teal, #1d7378)" },
+    { tag: [t.string, t.character], color: "var(--c-teal, #1d7378)" },
+    { tag: t.comment, color: "var(--muted, #6e6e77)", fontStyle: "italic" },
+    { tag: [t.documentMeta, t.processingInstruction], color: "var(--muted-strong, #52525a)" },
+    { tag: t.operator, color: "var(--text-soft, #43434a)" },
+    { tag: t.keyword, color: "var(--c-rose, #b03a5b)", fontWeight: "500" },
+    { tag: t.propertyName, color: "var(--c-sky, #2f5ab5)" },
+    { tag: [t.definition(t.name), t.variableName], color: "var(--text, #111113)" },
+    { tag: t.number, color: "var(--c-plum, #6d47a8)" },
+    { tag: t.bool, color: "var(--c-plum, #6d47a8)" },
+    { tag: t.escape, color: "var(--c-amber, #9c6514)" },
+    { tag: t.invalid, color: "var(--danger, #c62828)", textDecoration: "underline" },
   ]);
 
   /**
-   * CodeMirror base theme integrating with Herbarium's design system & CSS variables.
+   * CodeMirror base theme integrating with Swiss monochrome neutral carbon / pure white surfaces.
    */
   export const editorTheme = EditorView.theme({
     "&": {
       height: "100%",
       width: "100%",
-      backgroundColor: "var(--surface)",
+      backgroundColor: "var(--ed-canvas, var(--bg))",
       color: "var(--text)",
       fontFamily: "var(--ed-font, var(--mono))",
       fontSize: "var(--ed-size, 12.5px)",
@@ -114,28 +114,29 @@
       overflowWrap: "anywhere",
     },
     ".cm-content": {
-      padding: "14px 0",
-      caretColor: "var(--accent-strong, var(--text))",
+      padding: "14px 0 32px",
+      caretColor: "var(--accent, #3454b8)",
     },
     ".cm-line": {
       padding: "0 16px 0 12px",
     },
     ".cm-cursor, .cm-dropCursor": {
-      borderLeftColor: "var(--accent-strong, var(--text))",
+      borderLeftColor: "var(--accent, #3454b8)",
       borderLeftWidth: "1.5px",
     },
     "&.cm-focused .cm-cursor": {
-      borderLeftColor: "var(--accent-strong, var(--text))",
+      borderLeftColor: "var(--accent, #3454b8)",
     },
     ".cm-selectionBackground, &.cm-focused .cm-selectionBackground, ::selection": {
       backgroundColor: "var(--selection) !important",
     },
     ".cm-selectionMatch": {
-      backgroundColor: "var(--warn-soft, rgba(149, 100, 0, 0.15))",
-      outline: "1px solid var(--warn-border, rgba(149, 100, 0, 0.25))",
+      backgroundColor: "var(--surface-active)",
+      outline: "1px solid var(--border-strong)",
+      borderRadius: "2px",
     },
     ".cm-gutters": {
-      backgroundColor: "var(--raised)",
+      backgroundColor: "var(--ed-gutter, var(--raised))",
       color: "var(--muted)",
       borderRight: "1px solid var(--border)",
       borderTop: "none",
@@ -143,18 +144,20 @@
       borderLeft: "none",
       paddingRight: "4px",
       fontFamily: "var(--mono)",
-      fontSize: "0.9em",
+      fontSize: "0.88em",
+      fontVariantNumeric: "tabular-nums",
       userSelect: "none",
     },
     ".cm-gutterElement": {
       color: "var(--muted)",
     },
     ".cm-activeLineGutter": {
-      backgroundColor: "var(--sunken, var(--raised))",
+      backgroundColor: "var(--ed-active-line)",
       color: "var(--text)",
+      fontWeight: "500",
     },
     ".cm-lineNumbers .cm-gutterElement": {
-      minWidth: "32px",
+      minWidth: "36px",
       textAlign: "right",
       paddingRight: "8px",
       paddingLeft: "8px",
@@ -171,19 +174,19 @@
       color: "var(--text)",
     },
     ".cm-foldPlaceholder": {
-      backgroundColor: "var(--raised)",
-      border: "1px solid var(--border)",
-      color: "var(--muted)",
-      borderRadius: "var(--radius-xs, 4px)",
+      backgroundColor: "var(--surface)",
+      border: "1px solid var(--border-strong)",
+      color: "var(--muted-strong)",
+      borderRadius: "var(--radius-xs, 3px)",
       padding: "0 6px",
       margin: "0 4px",
       fontSize: "0.85em",
     },
     ".cm-activeLine": {
-      backgroundColor: "var(--raised, rgba(0, 0, 0, 0.02))",
+      backgroundColor: "var(--ed-active-line)",
     },
     ".cm-matchingBracket": {
-      backgroundColor: "var(--sunken)",
+      backgroundColor: "var(--surface-active)",
       outline: "1px solid var(--border-strong)",
       borderRadius: "2px",
       color: "var(--text)",
@@ -208,36 +211,39 @@
       display: "flex",
       flexWrap: "wrap",
       alignItems: "center",
-      gap: "6px 10px",
+      gap: "6px 8px",
       fontSize: "var(--fs-xs, 12px)",
       fontFamily: "var(--font)",
     },
     ".cm-panel.cm-search input": {
-      backgroundColor: "var(--surface)",
+      backgroundColor: "var(--ed-canvas, var(--bg))",
       color: "var(--text)",
-      border: "1px solid var(--border-input, var(--border))",
-      borderRadius: "var(--radius-sm, 6px)",
+      border: "1px solid var(--border-input, var(--border-strong))",
+      borderRadius: "var(--radius-xs, 3px)",
       padding: "4px 8px",
+      minHeight: "26px",
       fontSize: "var(--fs-xs, 12px)",
       fontFamily: "var(--mono)",
       outline: "none",
     },
     ".cm-panel.cm-search input:focus": {
-      borderColor: "var(--accent-strong, var(--text))",
+      borderColor: "var(--accent)",
     },
     ".cm-panel.cm-search button": {
       backgroundColor: "var(--surface)",
-      color: "var(--text)",
-      border: "1px solid var(--border)",
-      borderRadius: "var(--radius-sm, 6px)",
+      color: "var(--text-soft)",
+      border: "1px solid var(--border-strong)",
+      borderRadius: "var(--radius-xs, 3px)",
       padding: "3px 8px",
-      fontSize: "var(--fs-xs, 12px)",
+      fontSize: "var(--fs-2xs, 11px)",
+      fontWeight: "500",
       cursor: "pointer",
-      transition: "background 120ms ease, border-color 120ms ease",
+      transition: "background 120ms ease, border-color 120ms ease, color 120ms ease",
     },
     ".cm-panel.cm-search button:hover": {
-      backgroundColor: "var(--sunken)",
-      borderColor: "var(--border-strong)",
+      backgroundColor: "var(--surface-hover)",
+      borderColor: "var(--border-hover)",
+      color: "var(--text)",
     },
     ".cm-panel.cm-search label": {
       display: "inline-flex",
@@ -247,38 +253,42 @@
       color: "var(--text-soft)",
     },
     ".cm-searchMatch": {
-      backgroundColor: "var(--warn-soft, #fbf3db)",
-      outline: "1px solid var(--warn-border, #efe0b0)",
+      backgroundColor: "var(--warn-soft)",
+      outline: "1px solid var(--warn-border)",
+      borderRadius: "2px",
     },
     ".cm-searchMatch.cm-searchMatch-selected": {
-      backgroundColor: "var(--info-soft, #e1f3fe)",
-      outline: "1px solid var(--info, #1f6c9f)",
+      backgroundColor: "var(--accent-soft-hover)",
+      outline: "1px solid var(--accent)",
+      borderRadius: "2px",
     },
     ".cm-tooltip": {
       backgroundColor: "var(--surface)",
-      border: "1px solid var(--border)",
-      borderRadius: "var(--radius-sm, 6px)",
+      border: "1px solid var(--border-strong)",
+      borderRadius: "var(--radius, 6px)",
       color: "var(--text)",
-      boxShadow: "var(--shadow, 0 2px 8px rgba(0, 0, 0, 0.08))",
+      boxShadow: "var(--shadow)",
       fontSize: "var(--fs-xs, 12px)",
       fontFamily: "var(--mono)",
+      overflow: "hidden",
     },
     ".cm-tooltip-autocomplete": {
       "& > ul": {
-        maxHeight: "180px",
+        maxHeight: "200px",
+        padding: "4px",
         fontFamily: "var(--mono)",
       },
       "& > ul > li": {
         padding: "4px 8px",
-        borderRadius: "var(--radius-xs, 4px)",
+        borderRadius: "var(--radius-xs, 3px)",
       },
       "& > ul > li[aria-selected]": {
-        backgroundColor: "var(--selection)",
+        backgroundColor: "var(--surface-active)",
         color: "var(--text)",
       },
     },
     ".cm-completionLabel": {
-      color: "var(--text)",
+      color: "inherit",
     },
     ".cm-completionDetail": {
       color: "var(--muted)",
@@ -287,8 +297,8 @@
     },
     ".cm-completionMatchedText": {
       textDecoration: "none",
-      fontWeight: "bold",
-      color: "var(--accent-strong, var(--accent))",
+      fontWeight: "600",
+      color: "var(--text)",
     },
   });
 
@@ -561,6 +571,10 @@
 
 <style>
   .html-editor {
+    --ed-canvas: #ffffff;
+    --ed-gutter: #f7f7f8;
+    --ed-active-line: rgba(0, 0, 0, 0.03);
+
     flex: 1;
     min-height: 0;
     width: 100%;
@@ -568,7 +582,7 @@
     display: flex;
     flex-direction: column;
     position: relative;
-    background: var(--surface);
+    background: var(--ed-canvas);
     color: var(--text);
     font-family: var(--ed-font, var(--mono));
     font-variation-settings: var(--font-mono-settings);
@@ -578,13 +592,19 @@
     overflow: hidden;
   }
 
+  :global([data-theme="dark"]) .html-editor {
+    --ed-canvas: #0c0c0d;
+    --ed-gutter: #111113;
+    --ed-active-line: rgba(255, 255, 255, 0.035);
+  }
+
   .html-editor :global(.cm-editor) {
     height: 100%;
     width: 100%;
     flex: 1;
     min-height: 0;
     outline: none;
-    background: var(--surface);
+    background: var(--ed-canvas);
     color: var(--text);
     font-family: inherit;
     font-size: inherit;
@@ -604,7 +624,7 @@
   }
 
   .html-editor :global(.cm-content) {
-    padding: 14px 0;
+    padding: 14px 0 32px;
   }
 
   .html-editor :global(.cm-line) {

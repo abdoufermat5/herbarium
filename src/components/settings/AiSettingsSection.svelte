@@ -5,6 +5,7 @@
   import { errorMessage, toast } from "../../lib/state.svelte";
   import { t } from "../../lib/i18n.svelte";
   import type { AiModel, AiProvider, AiSettings, ClaudeCodeStatus } from "../../lib/types";
+  import type { IconName } from "../../lib/icons";
   import Icon from "../../lib/Icon.svelte";
   import Select, { type SelectOption } from "../Select.svelte";
   import CopyCommand from "./CopyCommand.svelte";
@@ -74,6 +75,12 @@
     list.push({ value: OTHER, label: t("ai.modelOther") });
     return list;
   });
+
+  const ways = $derived<Array<{ id: Way; icon: IconName; title: string; text: string; badge: string }>>([
+    { id: "claude-code", icon: "sparkle", title: t("ai.way.cc"), text: t("ai.way.ccText"), badge: t("ai.way.ccBadge") },
+    { id: "ollama", icon: "tree-structure", title: t("ai.way.local"), text: t("ai.way.localText"), badge: t("ai.way.localBadge") },
+    { id: "key", icon: "wrench", title: t("ai.way.key"), text: t("ai.way.keyText"), badge: t("ai.way.keyBadge") },
+  ]);
 
   async function loadModels(refresh: boolean) {
     if (!settings || !ready) {
@@ -225,11 +232,7 @@
   <div class="ways-wrap">
     <p class="ask">{t("ai.ask")}</p>
     <div class="ways" role="radiogroup" aria-label={t("ai.ask")}>
-      {#each [
-        { id: "claude-code", icon: "sparkle", title: t("ai.way.cc"), text: t("ai.way.ccText"), badge: t("ai.way.ccBadge") },
-        { id: "ollama", icon: "leaf", title: t("ai.way.local"), text: t("ai.way.localText"), badge: t("ai.way.localBadge") },
-        { id: "key", icon: "settings", title: t("ai.way.key"), text: t("ai.way.keyText"), badge: t("ai.way.keyBadge") },
-      ] as w (w.id)}
+      {#each ways as w (w.id)}
         <button
           type="button"
           role="radio"
@@ -237,9 +240,12 @@
           class="way"
           class:on={way === w.id}
           disabled={!settings || saving}
-          onclick={() => pickWay(w.id as Way)}
+          onclick={() => pickWay(w.id)}
         >
-          <span class="badge">{w.badge}</span>
+          <div class="way-top">
+            <span class="way-icon"><Icon name={w.icon} size={14} /></span>
+            <span class="way-badge">{w.badge}</span>
+          </div>
           <strong>{w.title}</strong>
           <span class="text">{w.text}</span>
         </button>
@@ -254,9 +260,16 @@
         {#if checkingClaude && !claude}
           <p class="state muted"><span class="spinner small"></span>{t("ai.cc.looking")}</p>
         {:else if claude?.version}
-          <p class="state good"><Icon name="circle-check" size={15} />{t("ai.cc.ready", { version: claude.version.replace(/\s*\(Claude Code\)\s*$/i, "") })}</p>
-          <p class="small muted mono-path" title={claude.path ?? ""}>{claude.path}</p>
-          <p class="small muted">{t("ai.cc.signInHint")}</p>
+          <div class="status-banner ok">
+            <Icon name="circle-check" size={16} />
+            <div class="status-banner-body">
+              <strong>{t("ai.cc.ready", { version: claude.version.replace(/\s*\(Claude Code\)\s*$/i, "") })}</strong>
+              {#if claude.path}
+                <p class="small muted mono-path" title={claude.path}>{claude.path}</p>
+              {/if}
+              <p class="small muted">{t("ai.cc.signInHint")}</p>
+            </div>
+          </div>
           <div class="actions">
             <button class="btn btn-sm" onclick={checkClaude} disabled={checkingClaude}>
               <Icon name="refresh-cw" size={12} />{t("ai.checkAgain")}
@@ -302,9 +315,12 @@
         {#if listing}
           <p class="state muted"><span class="spinner small"></span>{t("ai.ol.looking")}</p>
         {:else if working}
-          <p class="state good">
-            <Icon name="circle-check" size={15} />{t("ai.ol.ready", { count: models.length })}
-          </p>
+          <div class="status-banner ok">
+            <Icon name="circle-check" size={16} />
+            <div class="status-banner-body">
+              <strong>{t("ai.ol.ready", { count: models.length })}</strong>
+            </div>
+          </div>
         {:else}
           <p class="state bad"><Icon name="info" size={15} />{ollamaEmpty ? t("ai.ol.noModel") : t("ai.ol.missing")}</p>
           <ol class="steps">
@@ -339,7 +355,7 @@
         <button class="link" onclick={() => (showAddress = !showAddress)}>{t("ai.ol.elsewhere")}</button>
         {#if showAddress || settings.baseUrl}
           <input
-            class="field mono wide"
+            class="field-input mono wide"
             type="url"
             bind:value={urlDraft}
             onchange={commitUrl}
@@ -363,7 +379,7 @@
               onclick={() => void save({ provider: p.id })}
             >
               {p.id === "custom" ? t("ai.otherService") : p.label.replace(/ \(.*\)$/, "")}
-              {#if settings.keys.includes(p.id)}<Icon name="check" size={11} />{/if}
+              {#if settings.keys.includes(p.id)}<span class="key-check"><Icon name="check" size={11} /></span>{/if}
             </button>
           {/each}
         </div>
@@ -372,7 +388,7 @@
           <label class="field-label" for="ai-url">{t("ai.baseUrl")}</label>
           <input
             id="ai-url"
-            class="field mono wide"
+            class="field-input mono wide"
             type="url"
             bind:value={urlDraft}
             onchange={commitUrl}
@@ -398,7 +414,7 @@
             <span class="small muted">{hasKey ? t("ai.keyIsSet") : t("ai.key.step2Text")}</span>
             <form class="inline" onsubmit={(e) => (e.preventDefault(), keyDraft.trim() && void save({ key: keyDraft }))}>
               <input
-                class="field mono"
+                class="field-input mono"
                 type="password"
                 bind:value={keyDraft}
                 placeholder={hasKey ? "••••••••" : t("ai.keyPlaceholder")}
@@ -447,7 +463,7 @@
             {#if typingOther}
               <form class="inline" onsubmit={(e) => (e.preventDefault(), commitOther())}>
                 <input
-                  class="field mono"
+                  class="field-input mono"
                   type="text"
                   bind:value={otherDraft}
                   placeholder={t("ai.modelPlaceholder")}
@@ -468,15 +484,17 @@
 <style>
   .ways-wrap,
   .setup {
-    padding: 20px 28px;
+    padding: 16px 0;
   }
   .ask {
-    margin: 0 0 12px;
+    margin: 0 0 10px;
+    font-size: var(--fs-sm);
     font-weight: 500;
+    color: var(--text);
   }
   .ways {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
     gap: 10px;
   }
   .way {
@@ -484,52 +502,103 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 4px;
-    padding: 14px 14px 12px;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
+    gap: 5px;
+    padding: 12px 13px;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
     color: var(--text);
     font: inherit;
     text-align: left;
     cursor: pointer;
+    transition:
+      border-color var(--t-fast) var(--ease-out),
+      background var(--t-fast) var(--ease-out);
   }
   .way:hover:not(:disabled) {
     border-color: var(--border-hover);
+    background: var(--surface-hover);
   }
   .way.on {
-    border-color: var(--leaf);
-    box-shadow: 0 0 0 1px var(--leaf);
-    background: var(--leaf-soft);
+    border-color: var(--accent);
+    background: var(--bg);
+  }
+  .way-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 8px;
+    margin-bottom: 2px;
+  }
+  .way-icon {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-xs);
+    background: var(--sunken);
+    border: 1px solid var(--border);
+    color: var(--muted-strong);
+  }
+  .way.on .way-icon {
+    background: var(--text);
+    border-color: var(--text);
+    color: var(--bg);
   }
   .way strong {
-    font-size: var(--fs-base);
-    font-weight: 600;
+    font-size: var(--fs-sm);
+    font-weight: 560;
   }
   .way .text {
     color: var(--muted);
-    font-size: var(--fs-sm);
-    line-height: 1.4;
+    font-size: var(--fs-xs);
+    line-height: 1.42;
   }
-  .badge {
+  .way-badge {
     font-size: var(--fs-2xs);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--leaf);
+    font-weight: 500;
+    color: var(--muted);
   }
 
   .setup {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
     align-items: flex-start;
+  }
+  .status-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    padding: 11px 13px;
+    border-radius: var(--radius);
+    border: 1px solid var(--ok-border);
+    background: var(--ok-soft);
+  }
+  .status-banner > :global(svg) {
+    flex: none;
+    margin-top: 2px;
+    color: var(--ok);
+  }
+  .status-banner-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .status-banner-body strong {
+    font-size: var(--fs-sm);
+    font-weight: 560;
+    color: var(--text);
   }
   .state {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     margin: 0;
+    font-size: var(--fs-sm);
     font-weight: 500;
   }
   .steps {
@@ -549,22 +618,29 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 6px;
-    padding-left: 34px;
+    padding-left: 32px;
+  }
+  .steps > li > strong {
+    font-size: var(--fs-sm);
+    font-weight: 560;
   }
   .steps > li::before {
     content: counter(step);
     position: absolute;
     left: 0;
-    top: -1px;
-    width: 22px;
-    height: 22px;
+    top: 0;
+    width: 21px;
+    height: 21px;
     display: grid;
     place-items: center;
     border-radius: 50%;
-    background: var(--accent-soft);
-    color: var(--text);
-    font-size: var(--fs-xs);
-    font-weight: 600;
+    background: var(--sunken);
+    border: 1px solid var(--border);
+    color: var(--text-soft);
+    font-family: var(--mono);
+    font-variation-settings: var(--font-mono-settings);
+    font-size: var(--fs-2xs);
+    font-weight: 500;
   }
   .steps :global(.cmd) {
     width: min(460px, 100%);
@@ -578,20 +654,33 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 6px 12px;
-    border: 1px solid var(--border-strong);
-    border-radius: 999px;
-    background: var(--surface);
+    padding: 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
     color: var(--text-soft);
     font: inherit;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
+    font-weight: 500;
     cursor: pointer;
+    transition:
+      border-color var(--t-fast) var(--ease-out),
+      background var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out);
+  }
+  .service:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    background: var(--surface-hover);
+    color: var(--text);
   }
   .service.on {
-    border-color: var(--leaf);
+    border-color: var(--border-strong);
     color: var(--text);
-    background: var(--leaf-soft);
-    font-weight: 500;
+    background: var(--surface-active);
+  }
+  .key-check {
+    display: inline-flex;
+    color: var(--ok);
   }
   .actions,
   .inline {
@@ -608,24 +697,24 @@
     align-items: center;
     gap: 5px;
   }
-  .field {
+  .field-input {
     width: 260px;
     max-width: 100%;
   }
-  .field.wide {
+  .field-input.wide {
     width: min(420px, 100%);
   }
   .field-label {
-    font-size: var(--fs-sm);
-    font-weight: 500;
+    font-size: var(--fs-xs);
+    font-weight: 560;
+    color: var(--text);
   }
   .mono {
     font-family: var(--mono);
     font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
   }
   .mono-path {
-    margin: -6px 0 0;
     font-family: var(--mono);
     font-variation-settings: var(--font-mono-settings);
     max-width: 100%;
@@ -634,8 +723,9 @@
     white-space: nowrap;
   }
   .small {
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     margin: 0;
+    line-height: 1.45;
   }
   .link {
     border: 0;
@@ -643,20 +733,24 @@
     background: none;
     color: var(--text-soft);
     font: inherit;
-    font-size: var(--fs-sm);
-    text-decoration: underline;
-    text-underline-offset: 2px;
+    font-size: var(--fs-xs);
+    font-weight: 500;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     gap: 4px;
+  }
+  .link:hover {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
   .status {
     display: flex;
     align-items: center;
     gap: 8px;
     min-height: 24px;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
   }
   .status span {
     display: inline-flex;
@@ -681,7 +775,7 @@
     color: var(--muted);
   }
   .good {
-    color: var(--ok, var(--leaf));
+    color: var(--ok);
   }
   .bad {
     color: var(--danger);

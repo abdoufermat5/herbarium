@@ -36,27 +36,38 @@
   let active = $state(false);
   let reduced = $state(false);
 
-  const VARS: Array<[keyof HeroColors, string, string]> = [
-    ["ink", "--text-soft", "#50555a"],
-    ["leaf", "--leaf", "#346538"],
-    ["sage", "--c-sage", "#3f6b43"],
-    ["sageSoft", "--c-sage-soft", "#e7efe5"],
-    ["teal", "--c-teal", "#1f6e67"],
-    ["tealSoft", "--c-teal-soft", "#ddefec"],
-    ["rose", "--c-rose", "#9c3f55"],
-    ["roseSoft", "--c-rose-soft", "#f7e5ea"],
-    ["amber", "--c-amber", "#8a5b00"],
-    ["clay", "--c-clay-soft", "#f4e6dd"],
-  ];
+  // Calm Swiss monochrome-graphite + muted slate-cobalt/sage palette for Three.js.
+  // Designed to sit cleanly on neutral #111113 (dark) / #f7f7f8 (light) stages
+  // with zero neon electric blue.
+  const LIGHT_PALETTE: HeroColors = {
+    ink: "#52525b",
+    leaf: "#4e67ab",
+    sage: "#647ba8",
+    sageSoft: "#c5d1e8",
+    teal: "#5b7d76",
+    tealSoft: "#cdd8d5",
+    rose: "#3b5291",
+    roseSoft: "#e2e8f5",
+    amber: "#8a8a94",
+    clay: "#e4e4e7",
+  };
+
+  const DARK_PALETTE: HeroColors = {
+    ink: "#71717a",
+    leaf: "#6b84c7",
+    sage: "#556b9e",
+    sageSoft: "#323d52",
+    teal: "#5b8078",
+    tealSoft: "#2b3b38",
+    rose: "#8fa5de",
+    roseSoft: "#cad6f2",
+    amber: "#52525b",
+    clay: "#1f1f23",
+  };
 
   function cssColors(): HeroColors {
-    const style = getComputedStyle(document.documentElement);
-    const out = {} as HeroColors;
-    for (const [key, name, fallback] of VARS) {
-      const v = style.getPropertyValue(name).trim();
-      out[key] = /^#[0-9a-f]{3,8}$/i.test(v) ? v : fallback;
-    }
-    return out;
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    return { ...(isDark ? DARK_PALETTE : LIGHT_PALETTE) };
   }
 
   function setActive(on: boolean) {

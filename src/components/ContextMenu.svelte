@@ -185,10 +185,13 @@
 <style>
   .context-menu {
     position: fixed;
-    min-width: 184px;
-    max-height: min(360px, calc(100vh - 16px));
+    min-width: 196px;
+    max-height: min(380px, calc(100vh - 16px));
     overflow-y: auto;
     outline: none;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-lg);
   }
 
   .menu-icon {
@@ -196,14 +199,19 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 14px;
-    height: 14px;
+    width: 15px;
+    height: 15px;
     color: var(--muted);
+    transition: color var(--t-instant) var(--ease-out);
   }
 
   .dropdown-item:hover .menu-icon,
   .dropdown-item.highlighted .menu-icon {
-    color: currentColor;
+    color: var(--text);
+  }
+
+  .dropdown-item.active .menu-icon {
+    color: var(--text);
   }
 
   .dropdown-item.danger,
@@ -214,6 +222,11 @@
   .dropdown-item.danger:hover,
   .dropdown-item.danger.highlighted {
     background: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  .dropdown-item.danger:hover .menu-icon,
+  .dropdown-item.danger.highlighted .menu-icon {
     color: var(--danger);
   }
 </style>

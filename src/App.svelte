@@ -8,6 +8,7 @@
     loadGraphView, loadSettingsView, loadTrashView, loadPathView, loadAiPanel,
     loadImportDialog, loadAiImportDialog, loadHealthDialog, loadPlantPathDialog,
     loadHighlightsView, loadOnboarding, loadLookDialog, loadShortcutsDialog, loadReaderTabs, loadFolderPicker,
+    loadReviewView, loadCommandPalette,
   } from "./lib/lazy";
   import { isTypingTarget } from "./lib/typing";
   import { navigate } from "./lib/navigation.svelte";
@@ -15,25 +16,21 @@
   import { api } from "./lib/api";
   import Sidebar from "./components/Sidebar.svelte";
   import PageList from "./components/PageList.svelte";
-  import ReviewView from "./components/ReviewView.svelte";
   import TodayView from "./components/TodayView.svelte";
   import ReadView from "./components/ReadView.svelte";
   import Thumbnailer from "./components/Thumbnailer.svelte";
-  import CommandPalette from "./components/CommandPalette.svelte";
   import TitleBar from "./components/TitleBar.svelte";
   import Toasts from "./components/Toasts.svelte";
   import ConfirmDialog from "./components/ConfirmDialog.svelte";
   import { confirmState } from "./lib/confirm.svelte";
   import Icon from "./lib/Icon.svelte";
   import Logo from "./lib/Logo.svelte";
-  import { rafThrottle, reducedMotion } from "./lib/motion";
   import type { ShortcutContext } from "./lib/shortcuts";
   import type { CaptureOffer } from "./lib/types";
   import type { VaultEvent } from "./lib/vault-events";
   import { t } from "./lib/i18n.svelte";
 
   let dragging = $state(false);
-  let veilEl: HTMLElement | undefined = $state();
   let dragTimer: ReturnType<typeof setTimeout> | undefined;
   let retrying = $state(false);
   let shortcutsOpen = $state(false);
@@ -46,22 +43,10 @@
     return !!e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files");
   }
 
-  // The specimen card leans toward the pointer; updated at most once per frame.
-  const tilt = rafThrottle((x: number, y: number) => {
-    if (!veilEl) return;
-    const nx = (x / window.innerWidth - 0.5) * 2;
-    const ny = (y / window.innerHeight - 0.5) * 2;
-    veilEl.style.setProperty("--ry", `${(nx * 6).toFixed(2)}deg`);
-    veilEl.style.setProperty("--rx", `${(-ny * 5).toFixed(2)}deg`);
-    veilEl.style.setProperty("--tx", `${(nx * 10).toFixed(1)}px`);
-    veilEl.style.setProperty("--ty", `${(ny * 8).toFixed(1)}px`);
-  });
-
   function onDragOver(e: DragEvent) {
     if (!hasFiles(e)) return;
     e.preventDefault();
     if (app.config?.vaultPath) dragging = true;
-    if (!reducedMotion()) tilt(e.clientX, e.clientY);
     clearTimeout(dragTimer);
     dragTimer = setTimeout(() => (dragging = false), 180);
   }
@@ -434,24 +419,30 @@
 <div class="content">
 {#if !app.initialized}
   <div class="boot">
-    <div class="boot-mark"><Logo size={56} animate /></div>
-    <span class="spinner"></span>
-    <p>{t("boot.opening")}</p>
+    <div class="boot-panel">
+      <div class="boot-mark"><Logo size={44} animate /></div>
+      <div class="boot-status">
+        <span class="spinner"></span>
+        <p>{t("boot.opening")}</p>
+      </div>
+    </div>
   </div>
 {:else if app.initError}
   <div class="boot boot-error">
-    <div class="boot-mark"><Logo size={56} animate /></div>
-    <h1 class="display">{t("boot.failed")}</h1>
-    <p class="error-text">{app.initError}</p>
-    <button class="btn btn-primary" onclick={retry} disabled={retrying}>
-      {retrying ? t("boot.retrying") : t("boot.retry")}
-    </button>
+    <div class="boot-panel">
+      <div class="boot-mark"><Logo size={44} animate /></div>
+      <h1 class="display">{t("boot.failed")}</h1>
+      <p class="error-text">{app.initError}</p>
+      <button class="btn btn-primary" onclick={retry} disabled={retrying}>
+        {retrying ? t("boot.retrying") : t("boot.retry")}
+      </button>
+    </div>
   </div>
 {:else if !app.config?.vaultPath}
   {#await loadOnboarding() then View}<View />{/await}
 {:else}
   <div class="shell" class:collapsed={!app.sidebarOpen || (app.focusMode && !!app.readId)}>
-    {#if app.sidebarOpen && !(app.focusMode && app.readId)}<Sidebar />{/if}
+    {#if app.sidebarOpen && !(app.focusMode && app.readId)}<Sidebar onshortcuts={() => (shortcutsOpen = true)} />{/if}
     <main class="main">
       {#if app.readId}
         <div class="reader-shell">
@@ -484,7 +475,7 @@
       {:else if app.view === "highlights"}
         {#await loadHighlightsView() then View}<View />{/await}
       {:else if app.view === "review"}
-        <ReviewView />
+        {#await loadReviewView() then View}<View />{/await}
       {:else if app.view === "settings"}
         {#await loadSettingsView() then View}<View />{/await}
       {:else if app.view === "trash"}
@@ -542,7 +533,7 @@
 
 {#if app.paletteOpen}
   <div inert={shortcutsOpen || !!confirmState.pending || !!folderPickerState.pending}>
-    <CommandPalette />
+    {#await loadCommandPalette() then Palette}<Palette />{/await}
   </div>
 {/if}
 
@@ -565,11 +556,11 @@
 {/if}
 
 {#if dragging}
-  <div class="drag-veil" aria-hidden="true" bind:this={veilEl}>
+  <div class="drag-veil" aria-hidden="true">
     <div class="drag-sheet"></div>
     <div class="drag-stage">
       <div class="drag-card">
-        <span class="drag-leaf"><Icon name="leaf" size={22} /></span>
+        <span class="drag-badge"><Icon name="upload" size={20} /></span>
         <strong>{t("drag.title")}</strong>
         <span class="drag-sub">{t("drag.sub")}</span>
         <span class="drag-hint">{t("drag.hint")}</span>
@@ -594,29 +585,46 @@
   }
   .boot {
     height: 100%;
+    display: grid;
+    place-items: center;
+    padding: 32px;
+    background: var(--bg);
+    color: var(--muted);
+    animation: fade-in var(--t-med) var(--ease-out);
+  }
+  .boot-panel {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
     gap: 14px;
-    color: var(--muted);
-    animation: fade-in var(--t-slow) var(--ease-out);
-    padding: 32px;
+    max-width: 420px;
     text-align: center;
     font-size: var(--fs-sm);
   }
   .boot-mark {
-    margin-bottom: 4px;
+    display: grid;
+    place-items: center;
+  }
+  .boot-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+  }
+  .boot-status .spinner {
+    color: var(--muted-strong);
   }
   .boot-error h1 {
-    font-size: var(--fs-3xl);
+    font-size: var(--fs-xl);
   }
   .error-text {
-    max-width: 460px;
+    max-width: 420px;
     font-size: var(--fs-sm);
     color: var(--danger);
     background: var(--danger-soft);
-    border-radius: var(--radius-sm);
+    border: 1px solid var(--danger-border);
+    border-radius: var(--radius);
     padding: 10px 14px;
     overflow-wrap: anywhere;
   }
@@ -638,13 +646,7 @@
     flex-direction: column;
     min-width: 0;
     overflow: hidden;
-    background-color: var(--bg);
-    /* A single warm light spot so the canvas never reads as flat. */
-    background-image: radial-gradient(
-      ellipse 60% 40% at 70% 0%,
-      var(--glow),
-      transparent 70%
-    );
+    background: var(--bg);
   }
   .reader-shell {
     flex: 1;
@@ -668,7 +670,7 @@
     overflow: hidden;
   }
   .split-pane.secondary {
-    border-left: 1px solid var(--border-strong);
+    border-left: 1px solid var(--border);
   }
 
   .drag-veil {
@@ -681,54 +683,47 @@
     pointer-events: none;
     animation: fade-in var(--t-fast) var(--ease-out);
   }
-  /* A dashed sheet of paper laid over the window: drop anywhere on it. */
   .drag-sheet {
     position: absolute;
     inset: 14px;
-    border: 1.5px dashed var(--border-hover);
-    border-radius: var(--radius-lg);
-    animation: sheet-in var(--t-enter) var(--ease-spring) backwards;
+    border: 1px dashed var(--border-hover);
+    border-radius: var(--radius-md);
+    background: transparent;
+    animation: sheet-in var(--t-fast) var(--ease-out) backwards;
   }
   .drag-stage {
-    animation: pop-in var(--t-enter) var(--ease-spring) backwards;
+    animation: pop-in var(--t-fast) var(--ease-out) backwards;
   }
-  /* The "pressed specimen": a card that leans toward the pointer. */
   .drag-card {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 6px;
-    padding: 30px 44px 26px;
-    border-radius: var(--radius-lg);
+    min-width: 300px;
+    padding: 24px 36px 22px;
+    border-radius: var(--radius-md);
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    box-shadow: var(--shadow);
+    box-shadow: var(--shadow-lg);
     color: var(--text-soft);
     text-align: center;
-    transform: perspective(900px) translate3d(var(--tx, 0px), var(--ty, 0px), 0)
-      rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) rotate(-1.2deg);
-    transition: transform var(--t-fast) var(--ease-out);
-    will-change: transform;
   }
-  .drag-leaf {
+  .drag-badge {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
-    margin-bottom: 6px;
+    width: 40px;
+    height: 40px;
+    margin-bottom: 4px;
     border-radius: var(--radius);
-    background: var(--c-sage-soft);
-    color: var(--leaf);
-  }
-  .drag-leaf :global(svg) {
-    transform-origin: 50% 100%;
-    animation: sway 2.6s var(--ease-in-out) infinite alternate;
+    background: var(--sunken);
+    border: 1px solid var(--border);
+    color: var(--text-soft);
   }
   .drag-card strong {
     font-family: var(--font-display);
     font-variation-settings: var(--font-display-settings);
     font-size-adjust: none;
-    font-size: calc(var(--fs-xl) * var(--display-size-adjust));
+    font-size: calc(var(--fs-lg) * var(--display-size-adjust));
     font-weight: var(--display-weight);
     letter-spacing: var(--display-tracking);
     line-height: var(--display-leading);
@@ -739,9 +734,11 @@
     color: var(--muted);
   }
   .drag-hint {
-    margin-top: 8px;
-    padding-top: 10px;
-    border-top: 1px dashed var(--border-strong);
+    margin-top: 6px;
+    padding: 3px 8px;
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--border);
+    background: var(--sunken);
     font-family: var(--mono);
     font-variation-settings: var(--font-mono-settings);
     font-size: var(--fs-2xs);
@@ -751,15 +748,7 @@
   @keyframes sheet-in {
     from {
       opacity: 0;
-      transform: scale(0.985);
-    }
-  }
-  @keyframes sway {
-    from {
-      transform: rotate(-4deg);
-    }
-    to {
-      transform: rotate(4deg);
+      transform: scale(0.99);
     }
   }
 
@@ -771,7 +760,7 @@
   @keyframes pop-in {
     from {
       opacity: 0;
-      transform: translateY(8px);
+      transform: translateY(4px);
     }
   }
 </style>

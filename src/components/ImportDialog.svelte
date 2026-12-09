@@ -5,7 +5,6 @@
   import { plural } from "../lib/format";
   import type { ImportFile, UrlDuplicate } from "../lib/types";
   import Icon from "../lib/Icon.svelte";
-  import Illustration from "../lib/Illustration.svelte";
   import { t } from "../lib/i18n.svelte";
   import { prefs, lastImportFolder, rememberImportFolder } from "../lib/prefs.svelte";
   import Select, { type SelectOption } from "./Select.svelte";
@@ -525,9 +524,12 @@
     tabindex={-1}
   >
     <header class="dlg-head">
-      <h2 id="import-title" class="display">{t("import.title")}</h2>
+      <div class="head-title">
+        <span class="head-badge" aria-hidden="true"><Icon name="upload" size={15} /></span>
+        <h2 id="import-title" class="display">{t("import.title")}</h2>
+      </div>
       <button
-        class="btn btn-ghost btn-icon"
+        class="btn btn-ghost btn-icon btn-sm"
         aria-label={t("common.close")}
         disabled={busy}
         onclick={() => close(true)}
@@ -538,11 +540,13 @@
 
     {#if outcome}
       <div class="success" role="status">
-        <Illustration name="seedling" size={104} animate />
+        <div class="success-badge" aria-hidden="true">
+          <Icon name="circle-check" size={30} />
+        </div>
         <h3>{t("import.doneTitle", { count: outcome.count })}</h3>
         <p>{t("import.doneIn", { folder: outcome.folder })}</p>
         <div class="success-actions">
-          <button type="button" class="btn btn-ghost" onclick={importMore}>{t("import.more")}</button>
+          <button type="button" class="btn" onclick={importMore}>{t("import.more")}</button>
           <button type="button" class="btn btn-primary" bind:this={doneBtn} onclick={() => close(true)}>
             {t("import.done")}
           </button>
@@ -560,6 +564,7 @@
           tabindex={tab === "files" ? 0 : -1}
           onclick={() => setTab("files")}
         >
+          <Icon name="files" size={13} />
           {t("import.tabFiles")}
         </button>
         <button
@@ -572,6 +577,7 @@
           tabindex={tab === "paste" ? 0 : -1}
           onclick={() => setTab("paste")}
         >
+          <Icon name="file-text" size={13} />
           {t("import.tabPaste")}
         </button>
         <button
@@ -584,217 +590,222 @@
           tabindex={tab === "url" ? 0 : -1}
           onclick={() => setTab("url")}
         >
-          <Icon name="globe" size={14} />
+          <Icon name="globe" size={13} />
           {t("import.tab.url")}
         </button>
       </div>
 
-      {#if app.folders.length > 0}
-        <div class="dest">
-          <span class="dest-label">{t("import.destination")}</span>
-          <Select
-            value={target}
-            options={destOptions}
-            ariaLabel={t("import.destination")}
-            disabled={busy}
-            onchange={(v) => (destination = v)}
-          />
-        </div>
-      {/if}
-
-      <div class="cdn">
-        <div class="cdn-text">
-          <span class="cdn-label">{t("import.allowCdn")}</span>
-          <span class="cdn-hint">{t("import.allowCdnHint")}</span>
-        </div>
-        <Switch
-          checked={allowCdn}
-          label={t("import.allowCdn")}
-          disabled={busy}
-          onchange={(v) => {
-            allowCdn = v;
-            cdnTouched = true;
-          }}
-        />
-      </div>
-
-      {#if tab === "files"}
-        <div class="panel" role="tabpanel" id="panel-files" aria-labelledby="tab-files">
-          <button
-            type="button"
-            class="dropzone"
-            class:over={dragOver}
-            bind:this={dropBtn}
-            onclick={() => fileInput?.click()}
-            ondragenter={onDragEnter}
-            ondragover={onDragOver}
-            ondragleave={() => (dragDepth = Math.max(0, dragDepth - 1))}
-            ondrop={onDrop}
-          >
-            <span class="drop-icon"><Icon name="upload" size={18} /></span>
-            <strong>{dragOver ? t("import.release") : t("import.drop")}</strong>
-            <span>{t("import.browse")}</span>
-          </button>
-          <input
-            class="sr-only"
-            type="file"
-            tabindex="-1"
-            aria-hidden="true"
-            accept=".html,.htm,text/html"
-            multiple
-            bind:this={fileInput}
-            onchange={onPick}
-          />
-          {#if rows.length > 0}
-            <ul class="staged" aria-label={t("import.selected")}>
-              {#each rows as file, n (fileKey(file))}
-                {@const state = stateOf(file)}
-                <li style:--n={Math.min(n, 6)}>
-                  <span class="tick {state}" role="img" aria-label={t(`import.status.${state}`)}>
-                    {#if state === "done"}
-                      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8.5 7 11.5 12 5" pathLength="1" /></svg>
-                    {:else if state === "failed"}
-                      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 5 11 11M11 5 5 11" pathLength="1" /></svg>
-                    {/if}
-                  </span>
-                  <span class="fname" title={file.name}>{file.name}</span>
-                  {#if failed[fileKey(file)]}
-                    <span class="freason" title={failed[fileKey(file)]}>{failed[fileKey(file)]}</span>
-                  {/if}
-                  <span class="fsize">{formatSize(file.size)}</span>
-                  {#if state === "done"}
-                    <span class="fgap"></span>
-                  {:else}
-                    <button
-                      class="btn btn-ghost btn-icon"
-                      aria-label={t("import.remove", { name: file.name })}
-                      disabled={busy}
-                      onclick={() => unstage(file)}
-                    >
-                      <Icon name="x" size={14} />
-                    </button>
-                  {/if}
-                </li>
-              {/each}
-            </ul>
-          {/if}
-        </div>
-      {:else if tab === "paste"}
-        <div class="panel" role="tabpanel" id="panel-paste" aria-labelledby="tab-paste">
-          {#if bigPaste !== null}
-            <div class="big-paste">
-              <Icon name="file-text" size={16} />
-              <span class="bp-text">
-                <strong>{bigPasteTitle || t("common.untitled")}</strong>
-                <small>{t("import.bigPaste", { size: (bigPaste.length / 1024 / 1024).toFixed(1) })}</small>
-              </span>
-              <button class="btn btn-sm btn-ghost" onclick={() => ((bigPaste = null), queueMicrotask(() => pasteArea?.focus()))}>
-                {t("common.clear")}
-              </button>
+      <div class="dlg-body">
+        <div class="opts-strip">
+          {#if app.folders.length > 0}
+            <div class="dest">
+              <span class="dest-label">{t("import.destination")}</span>
+              <Select
+                value={target}
+                options={destOptions}
+                ariaLabel={t("import.destination")}
+                disabled={busy}
+                onchange={(v) => (destination = v)}
+              />
             </div>
-          {:else}
-            <textarea
-              bind:this={pasteArea}
-              bind:value={pasted}
-              onpaste={onPaste}
-              rows={6}
-              aria-label={t("import.tabPaste")}
-              placeholder={t("import.pastePlaceholder")}
-              spellcheck={false}
-            ></textarea>
           {/if}
-        </div>
-      {:else}
-        <div class="panel" role="tabpanel" id="panel-url" aria-labelledby="tab-url">
-          <div class="url-field">
-            <label class="url-label" for="import-url-input">{t("import.url.label")}</label>
-            <input
-              id="import-url-input"
-              type="url"
-              bind:this={urlInput}
-              bind:value={urlValue}
-              placeholder={t("import.url.placeholder")}
-              spellcheck={false}
-              autocomplete="off"
-              disabled={busy}
-              onkeydown={(e) => {
-                if (e.key === "Enter" && parsedUrl && !busy && !duplicate) {
-                  e.preventDefault();
-                  void importFromUrl(null);
-                }
-              }}
-            />
-          </div>
 
           <div class="cdn">
             <div class="cdn-text">
-              <span class="cdn-label">{t("import.url.clean")}</span>
-              <span class="cdn-hint">{t("import.url.cleanHint")}</span>
+              <span class="cdn-label">{t("import.allowCdn")}</span>
+              <span class="cdn-hint">{t("import.allowCdnHint")}</span>
             </div>
             <Switch
-              checked={cleanArticle}
-              label={t("import.url.clean")}
+              checked={allowCdn}
+              label={t("import.allowCdn")}
               disabled={busy}
-              onchange={(v) => (cleanArticle = v)}
+              onchange={(v) => {
+                allowCdn = v;
+                cdnTouched = true;
+              }}
             />
           </div>
-
-          {#if duplicate}
-            <div class="dup-card" role="status">
-              <div class="dup-head">
-                <Icon name="info" size={14} />
-                <strong>{t("import.url.dupTitle")}</strong>
-              </div>
-              <div class="dup-meta">
-                <span class="dup-title">{duplicate.title || t("common.untitled")}</span>
-                <span class="dup-folder">
-                  <Icon name="folder" size={12} />
-                  {duplicate.folder || t("import.rootFolder")}
-                </span>
-              </div>
-              <div class="dup-actions">
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  disabled={busy}
-                  onclick={() => {
-                    close(true);
-                    void openPage(duplicate.id);
-                  }}
-                >
-                  {t("import.url.dupOpen")}
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-primary"
-                  disabled={busy}
-                  onclick={() => importFromUrl(duplicate.id)}
-                >
-                  {t("import.url.dupUpdate")}
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-ghost"
-                  disabled={busy}
-                  onclick={() => importFromUrl(null)}
-                >
-                  {t("import.url.dupCopy")}
-                </button>
-              </div>
-            </div>
-          {/if}
         </div>
-      {/if}
 
-      <button
-        class="btn btn-ghost btn-sm ai-link"
-        onclick={() => {
-          app.importOpen = false;
-          app.aiImportOpen = true;
-        }}
-      >
-        <Icon name="files" size={13} />{t("aiImport.fromDialog")}
-      </button>
+        {#if tab === "files"}
+          <div class="tab-panel" role="tabpanel" id="panel-files" aria-labelledby="tab-files">
+            <button
+              type="button"
+              class="dropzone"
+              class:over={dragOver}
+              bind:this={dropBtn}
+              onclick={() => fileInput?.click()}
+              ondragenter={onDragEnter}
+              ondragover={onDragOver}
+              ondragleave={() => (dragDepth = Math.max(0, dragDepth - 1))}
+              ondrop={onDrop}
+            >
+              <span class="drop-icon"><Icon name="upload" size={18} /></span>
+              <strong>{dragOver ? t("import.release") : t("import.drop")}</strong>
+              <span>{t("import.browse")}</span>
+            </button>
+            <input
+              class="sr-only"
+              type="file"
+              tabindex="-1"
+              aria-hidden="true"
+              accept=".html,.htm,text/html"
+              multiple
+              bind:this={fileInput}
+              onchange={onPick}
+            />
+            {#if rows.length > 0}
+              <ul class="staged" aria-label={t("import.selected")}>
+                {#each rows as file, n (fileKey(file))}
+                  {@const state = stateOf(file)}
+                  <li style:--n={Math.min(n, 6)}>
+                    <span class="tick {state}" role="img" aria-label={t(`import.status.${state}`)}>
+                      {#if state === "done"}
+                        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8.5 7 11.5 12 5" pathLength="1" /></svg>
+                      {:else if state === "failed"}
+                        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 5 11 11M11 5 5 11" pathLength="1" /></svg>
+                      {/if}
+                    </span>
+                    <span class="fname" title={file.name}>{file.name}</span>
+                    {#if failed[fileKey(file)]}
+                      <span class="freason" title={failed[fileKey(file)]}>{failed[fileKey(file)]}</span>
+                    {/if}
+                    <span class="fsize mono-num">{formatSize(file.size)}</span>
+                    {#if state === "done"}
+                      <span class="fgap"></span>
+                    {:else}
+                      <button
+                        class="btn btn-ghost btn-icon btn-sm"
+                        aria-label={t("import.remove", { name: file.name })}
+                        disabled={busy}
+                        onclick={() => unstage(file)}
+                      >
+                        <Icon name="x" size={13} />
+                      </button>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        {:else if tab === "paste"}
+          <div class="tab-panel" role="tabpanel" id="panel-paste" aria-labelledby="tab-paste">
+            {#if bigPaste !== null}
+              <div class="big-paste">
+                <Icon name="file-text" size={16} />
+                <span class="bp-text">
+                  <strong>{bigPasteTitle || t("common.untitled")}</strong>
+                  <small class="mono-num">{t("import.bigPaste", { size: (bigPaste.length / 1024 / 1024).toFixed(1) })}</small>
+                </span>
+                <button class="btn btn-sm btn-ghost" onclick={() => ((bigPaste = null), queueMicrotask(() => pasteArea?.focus()))}>
+                  {t("common.clear")}
+                </button>
+              </div>
+            {:else}
+              <textarea
+                bind:this={pasteArea}
+                bind:value={pasted}
+                onpaste={onPaste}
+                rows={6}
+                aria-label={t("import.tabPaste")}
+                placeholder={t("import.pastePlaceholder")}
+                spellcheck={false}
+              ></textarea>
+            {/if}
+          </div>
+        {:else}
+          <div class="tab-panel" role="tabpanel" id="panel-url" aria-labelledby="tab-url">
+            <div class="url-field">
+              <label class="url-label" for="import-url-input">{t("import.url.label")}</label>
+              <input
+                id="import-url-input"
+                type="url"
+                bind:this={urlInput}
+                bind:value={urlValue}
+                placeholder={t("import.url.placeholder")}
+                spellcheck={false}
+                autocomplete="off"
+                disabled={busy}
+                onkeydown={(e) => {
+                  if (e.key === "Enter" && parsedUrl && !busy && !duplicate) {
+                    e.preventDefault();
+                    void importFromUrl(null);
+                  }
+                }}
+              />
+            </div>
+
+            <div class="cdn url-clean-row">
+              <div class="cdn-text">
+                <span class="cdn-label">{t("import.url.clean")}</span>
+                <span class="cdn-hint">{t("import.url.cleanHint")}</span>
+              </div>
+              <Switch
+                checked={cleanArticle}
+                label={t("import.url.clean")}
+                disabled={busy}
+                onchange={(v) => (cleanArticle = v)}
+              />
+            </div>
+
+            {#if duplicate}
+              <div class="dup-card" role="status">
+                <div class="dup-head">
+                  <Icon name="info" size={14} />
+                  <strong>{t("import.url.dupTitle")}</strong>
+                </div>
+                <div class="dup-meta">
+                  <span class="dup-title">{duplicate.title || t("common.untitled")}</span>
+                  <span class="dup-folder">
+                    <Icon name="folder" size={12} />
+                    {duplicate.folder || t("import.rootFolder")}
+                  </span>
+                </div>
+                <div class="dup-actions">
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    disabled={busy}
+                    onclick={() => {
+                      close(true);
+                      void openPage(duplicate.id);
+                    }}
+                  >
+                    {t("import.url.dupOpen")}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-primary"
+                    disabled={busy}
+                    onclick={() => importFromUrl(duplicate.id)}
+                  >
+                    {t("import.url.dupUpdate")}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-ghost"
+                    disabled={busy}
+                    onclick={() => importFromUrl(null)}
+                  >
+                    {t("import.url.dupCopy")}
+                  </button>
+                </div>
+              </div>
+            {/if}
+          </div>
+        {/if}
+
+        <button
+          class="btn btn-ghost btn-sm ai-link"
+          onclick={() => {
+            app.importOpen = false;
+            app.aiImportOpen = true;
+          }}
+        >
+          <Icon name="sparkle" size={13} />
+          <span>{t("aiImport.fromDialog")}</span>
+        </button>
+      </div>
 
       <footer class="foot">
         <p class="message" class:err={messageErr} aria-live="polite">{message}</p>
@@ -837,48 +848,67 @@
     display: flex;
     align-items: flex-start;
     justify-content: center;
-    padding: 12vh 24px 24px;
+    padding: 9vh 24px 24px;
     background: var(--scrim);
     animation: fade-in var(--t-fast) var(--ease-out);
   }
 
   .dialog {
-    width: 560px;
-    max-width: 100%;
-    max-height: 100%;
+    width: min(560px, 100%);
+    max-height: 82vh;
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding: 24px 28px 22px;
-    border-radius: var(--radius-lg);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
     box-shadow: var(--shadow-lg);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    animation: pop-in var(--t-med) var(--ease-out);
+    overflow: hidden;
+    animation: pop-in var(--t-fast) var(--ease-out);
   }
 
   .dlg-head {
+    flex: none;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    padding: 14px 16px 13px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .head-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .head-badge {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-sm);
+    background: var(--sunken);
+    border: 1px solid var(--border);
+    color: var(--text-soft);
   }
 
   h2 {
-    font-size: var(--fs-2xl);
+    font-size: var(--fs-lg);
   }
 
   .tabs {
+    flex: none;
     display: flex;
-    gap: 16px;
+    gap: 4px;
+    padding: 0 20px;
     border-bottom: 1px solid var(--border);
+    background: var(--raised);
   }
 
   .tab {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 0 8px;
+    padding: 9px 10px 8px;
     margin-bottom: -1px;
     font-size: var(--fs-sm);
     font-weight: 500;
@@ -895,11 +925,32 @@
   }
 
   .tab.active {
-    color: var(--accent-strong);
-    border-bottom-color: var(--accent-strong);
+    color: var(--text);
+    border-bottom-color: var(--accent);
   }
 
-  .panel {
+  .dlg-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px 20px;
+  }
+
+  .opts-strip {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--raised);
+  }
+
+  .tab-panel {
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -909,35 +960,31 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     width: 100%;
-    padding: 36px 16px;
+    padding: 28px 16px;
     border: 1px dashed var(--border-hover);
     border-radius: var(--radius);
-    background: var(--raised);
+    background: var(--bg);
     color: var(--muted);
     text-align: center;
     transition:
       border-color var(--t-fast) var(--ease-out),
       background var(--t-fast) var(--ease-out),
-      color var(--t-fast) var(--ease-out),
-      transform var(--t-enter) var(--ease-spring),
-      box-shadow var(--t-med) var(--ease-out);
+      color var(--t-fast) var(--ease-out);
   }
 
   .dropzone:hover {
-    border-color: var(--text-soft);
+    border-color: var(--border-input-hover);
+    background: var(--surface-hover);
     color: var(--text-soft);
   }
 
-  /* Pressed paper: the sheet sinks a little into the page and the icon settles tilted. */
   .dropzone.over {
     border-style: solid;
-    border-color: var(--leaf);
-    background: var(--leaf-soft);
-    color: var(--leaf);
-    box-shadow: inset 0 0 0 1px var(--leaf);
-    transform: scale(0.985);
+    border-color: var(--accent);
+    background: var(--surface-hover);
+    color: var(--text);
   }
 
   .drop-icon {
@@ -945,15 +992,11 @@
     place-items: center;
     width: 36px;
     height: 36px;
-    margin-bottom: 6px;
+    margin-bottom: 4px;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    background: var(--surface);
-    color: var(--text);
-    transition: transform var(--t-enter) var(--ease-spring);
-  }
-  .dropzone.over .drop-icon {
-    transform: translateY(3px) rotate(-6deg);
+    background: var(--sunken);
+    color: var(--text-soft);
   }
 
   .dropzone strong {
@@ -963,25 +1006,26 @@
   }
 
   .dropzone span {
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
   }
 
   .staged {
     list-style: none;
     margin: 0;
     padding: 0;
-    max-height: 168px;
+    max-height: 176px;
     overflow-y: auto;
     overscroll-behavior: contain;
     border: 1px solid var(--border);
     border-radius: var(--radius);
+    background: var(--bg);
   }
 
   .staged li {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 4px 6px 4px 10px;
+    padding: 5px 6px 5px 10px;
     font-size: var(--fs-sm);
     color: var(--muted);
     animation: row-in var(--t-fast) var(--ease-out) backwards;
@@ -989,7 +1033,7 @@
   }
 
   .staged li + li {
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--border-subtle);
   }
 
   @keyframes row-in {
@@ -999,7 +1043,6 @@
     }
   }
 
-  /* Status tick: empty ring while waiting, spinning arc while importing, a drawn check when in. */
   .tick {
     flex: none;
     display: grid;
@@ -1014,12 +1057,12 @@
   }
   .tick.busy {
     border-color: var(--border);
-    border-top-color: var(--leaf);
+    border-top-color: var(--accent);
     animation: spin 700ms linear infinite;
   }
   .tick.done {
-    background: var(--leaf);
-    border-color: var(--leaf);
+    background: var(--ok);
+    border-color: var(--ok);
     animation: tick-pop 360ms var(--ease-spring) backwards;
     animation-delay: calc(var(--n, 0) * 60ms);
   }
@@ -1071,17 +1114,27 @@
     width: 28px;
   }
 
-  /* Everything is in: the seedling draws itself and the dialog says how many. */
   .success {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
-    padding: 8px 0 2px;
+    gap: 8px;
+    padding: 36px 24px 32px;
     text-align: center;
   }
+  .success-badge {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    margin-bottom: 6px;
+    border-radius: var(--radius-lg);
+    background: var(--ok-soft);
+    border: 1px solid var(--ok-border);
+    color: var(--ok);
+  }
   .success h3 {
-    margin: 6px 0 0;
+    margin: 4px 0 0;
     font-family: var(--font-display);
     font-variation-settings: var(--font-display-settings);
     font-size-adjust: none;
@@ -1112,7 +1165,8 @@
   }
 
   .fsize {
-    font-variant-numeric: tabular-nums;
+    font-size: var(--fs-xs);
+    color: var(--muted);
   }
 
   .big-paste {
@@ -1121,8 +1175,8 @@
     gap: 12px;
     padding: 14px 16px;
     border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--sunken);
+    border-radius: var(--radius);
+    background: var(--raised);
     color: var(--muted);
   }
   .bp-text {
@@ -1144,27 +1198,31 @@
   }
   textarea {
     width: 100%;
-    min-height: 130px;
+    min-height: 140px;
     font-family: var(--mono);
     font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
   }
 
   .foot {
+    flex: none;
     display: flex;
     align-items: center;
     justify-content: flex-end;
     gap: 10px;
+    padding: 12px 22px;
+    border-top: 1px solid var(--border);
+    background: var(--raised);
   }
 
   .message {
     flex: 1;
     min-width: 0;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     color: var(--muted);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    max-height: 90px;
+    max-height: 80px;
     overflow-y: auto;
   }
 
@@ -1181,20 +1239,23 @@
   @keyframes pop-in {
     from {
       opacity: 0;
-      transform: translateY(8px) scale(0.98);
+      transform: translateY(6px) scale(0.985);
     }
   }
 
   .dest {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border-subtle);
   }
 
   .dest-label {
     font-size: var(--fs-xs);
     font-weight: 500;
-    color: var(--muted);
+    color: var(--muted-strong);
   }
 
   .cdn {
@@ -1202,6 +1263,12 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+  }
+  .url-clean-row {
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--raised);
   }
 
   .cdn-text {
@@ -1223,6 +1290,12 @@
   }
   .ai-link {
     align-self: flex-start;
+    color: var(--muted-strong);
+  }
+  .ai-link:hover {
+    background: var(--surface-hover);
+    border-color: transparent;
+    color: var(--text);
   }
 
   .url-field {
@@ -1233,11 +1306,10 @@
   .url-label {
     font-size: var(--fs-xs);
     font-weight: 500;
-    color: var(--muted);
+    color: var(--muted-strong);
   }
   .url-field input {
     width: 100%;
-    background: var(--surface);
   }
 
   .dup-card {

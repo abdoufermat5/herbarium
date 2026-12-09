@@ -51,10 +51,11 @@
   <SettingRow
     title={t("publish.account")}
     hint={settings?.hasToken ? t("publish.accountIsSet", { login: settings.login ?? "?" }) : t("publish.accountHint")}
+    stacked={!settings?.hasToken}
   >
     <form class="inline" onsubmit={(e) => (e.preventDefault(), tokenDraft.trim() && void save(tokenDraft))}>
       {#if settings?.hasToken}
-        <span class="who"><Icon name="circle-check" size={13} />{settings.login}</span>
+        <span class="chip chip-ok"><Icon name="circle-check" size={12} />{settings.login}</span>
         <button class="btn btn-sm btn-ghost" type="button" onclick={() => void save("")} disabled={saving}>
           {t("publish.disconnect")}
         </button>
@@ -68,7 +69,7 @@
           spellcheck="false"
           disabled={!settings || saving}
         />
-        <button class="btn btn-sm" type="submit" disabled={!tokenDraft.trim() || saving}>
+        <button class="btn btn-sm btn-primary" type="submit" disabled={!tokenDraft.trim() || saving}>
           {saving ? t("publish.checking") : t("publish.connect")}
         </button>
         <button class="btn btn-sm btn-ghost" type="button" onclick={() => void api.openExternal(TOKEN_URL)}>
@@ -98,27 +99,26 @@
 <style>
   .inline {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
     flex-wrap: wrap;
   }
-  .inline input,
-  .repo {
-    width: 220px;
+  .inline input {
+    width: 240px;
+    max-width: 100%;
     font-family: var(--mono);
     font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
+  }
+  .repo {
+    width: 100%;
+    font-family: var(--mono);
+    font-variation-settings: var(--font-mono-settings);
+    font-size: var(--fs-xs);
   }
   .inline .btn {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-  }
-  .who {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--leaf);
-    font-size: var(--fs-sm);
   }
 </style>

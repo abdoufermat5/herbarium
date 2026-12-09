@@ -1,13 +1,24 @@
 <script lang="ts">
   import type { PageMeta } from "../lib/types";
-  import { vitality } from "../lib/vitality";
+  import { vitality, type VitalityLevel } from "../lib/vitality";
   import { t } from "../lib/i18n.svelte";
 
   let {
     meta,
-    size = 16,
+    size = 14,
     now,
   }: { meta: Pick<PageMeta, "lastReview" | "nextReview" | "ext">; size?: number; now?: number } = $props();
+
+  const RADIUS = 5.5;
+  const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+
+  const FALLBACK_FRACTION: Record<VitalityLevel, number> = {
+    seed: 0,
+    thriving: 0.94,
+    healthy: 0.72,
+    thirsty: 0.42,
+    wilting: 0.18,
+  };
 
   const v = $derived(vitality(meta, now));
   const label = $derived(
@@ -15,6 +26,14 @@
       ? t(`vitality.${v.level}`)
       : `${t(`vitality.${v.level}`)} · ${t("vitality.recall", { percent: Math.round(v.recall * 100) })}`,
   );
+  const fraction = $derived(
+    v.level === "seed"
+      ? 0
+      : v.recall != null
+        ? Math.max(0.14, Math.min(1, v.recall))
+        : FALLBACK_FRACTION[v.level],
+  );
+  const dashOffset = $derived(CIRCUMFERENCE * (1 - fraction));
 </script>
 
 <svg
@@ -27,17 +46,20 @@
 >
   <title>{label}</title>
   {#if v.level === "seed"}
-    <ellipse class="seed" cx="8" cy="12" rx="3.2" ry="2.2" />
-    <path class="stem" d="M8 9.8 C8 8.2 8.6 7 9.8 6.2" />
+    <circle class="seed-ring" cx="8" cy="8" r={RADIUS} />
+    <circle class="seed-core" cx="8" cy="8" r="1.5" />
   {:else}
-    <path class="stem" d="M8 15 V8.5" />
-    <g class="leaf">
-      <path class="blade" d="M8 8.5 C4.6 8 3.4 5.2 4.2 1.8 C7.4 2.6 8.8 5 8 8.5 Z" />
-      <path class="vein" d="M8 8.5 C6.6 6.6 5.6 4.6 4.8 2.6" />
-    </g>
-    <g class="leaf second">
-      <path class="blade" d="M8 11 C10.8 11 12.6 9 12.4 6.4 C9.8 6.6 8.2 8.4 8 11 Z" />
-    </g>
+    <circle class="track" cx="8" cy="8" r={RADIUS} />
+    <circle
+      class="arc"
+      cx="8"
+      cy="8"
+      r={RADIUS}
+      transform="rotate(-90 8 8)"
+      stroke-dasharray={CIRCUMFERENCE}
+      stroke-dashoffset={dashOffset}
+    />
+    <circle class="core" cx="8" cy="8" r="1.75" />
   {/if}
 </svg>
 
@@ -46,39 +68,59 @@
     display: block;
     flex: none;
     overflow: visible;
-    --ink: var(--c-sage);
+    --ink: var(--ok);
   }
-  .healthy { --ink: var(--c-teal); }
-  .thirsty { --ink: var(--c-amber); }
-  .wilting { --ink: var(--c-clay); }
-  .seed { fill: var(--muted); }
-  .stem {
+  .thriving {
+    --ink: var(--ok);
+  }
+  .healthy {
+    --ink: var(--accent);
+  }
+  .thirsty {
+    --ink: var(--warn);
+  }
+  .wilting {
+    --ink: var(--danger);
+  }
+  .seed {
+    --ink: var(--muted);
+  }
+
+  .seed-ring {
     fill: none;
-    stroke: var(--ink);
-    stroke-width: 1.4;
+    stroke: var(--border-hover);
+    stroke-width: 1.35;
+    stroke-dasharray: 2.2 2.2;
     stroke-linecap: round;
   }
-  .seed + .stem { stroke: var(--muted); }
-  .blade {
-    fill: var(--ink);
-    transition: fill var(--t-slow) var(--ease-out);
-  }
-  .vein {
-    fill: none;
-    stroke: var(--surface);
-    stroke-width: 0.8;
-    stroke-linecap: round;
+  .seed-core {
+    fill: var(--muted);
     opacity: 0.7;
   }
-  .leaf {
-    transform-box: view-box;
-    transform-origin: 8px 8.5px;
-    transition: transform var(--t-slow) var(--ease-out), opacity var(--t-slow) var(--ease-out);
+
+  .track {
+    fill: none;
+    stroke: var(--border-strong);
+    stroke-width: 1.5;
   }
-  .leaf.second { transform-origin: 8px 11px; }
-  .healthy .leaf.second { opacity: 0.55; }
-  .thirsty .leaf { transform: rotate(-28deg); }
-  .thirsty .leaf.second { transform: rotate(24deg); opacity: 0.6; }
-  .wilting .leaf { transform: rotate(-62deg) scale(0.92); }
-  .wilting .leaf.second { transform: rotate(48deg) scale(0.85); opacity: 0.45; }
+
+  .arc {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.65;
+    stroke-linecap: round;
+    transition:
+      stroke-dashoffset var(--t-slow) var(--ease-out),
+      stroke var(--t-med) var(--ease-out);
+  }
+
+  .core {
+    fill: var(--ink);
+    transition:
+      fill var(--t-med) var(--ease-out),
+      opacity var(--t-med) var(--ease-out);
+  }
+  .healthy .core {
+    opacity: 0.85;
+  }
 </style>

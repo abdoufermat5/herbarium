@@ -20,10 +20,12 @@
   }
 </script>
 
-<div class="cmd">
+<div class="cmd" class:copied>
+  <span class="prompt" aria-hidden="true">$</span>
   <code aria-label={label}>{text}</code>
-  <button class="btn btn-xs" type="button" onclick={copy} aria-live="polite">
-    <Icon name={copied ? "check" : "files"} size={12} />{copied ? t("setup.copied") : t("setup.copy")}
+  <button class="btn btn-xs copy-btn" class:is-copied={copied} type="button" onclick={copy} aria-live="polite">
+    <Icon name={copied ? "check" : "files"} size={11} />
+    {copied ? t("setup.copied") : t("setup.copy")}
   </button>
 </div>
 
@@ -34,10 +36,25 @@
     gap: 8px;
     min-width: 0;
     max-width: 100%;
-    padding: 4px 4px 4px 10px;
-    border: 1px solid var(--border-strong);
+    padding: 5px 5px 5px 10px;
+    border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    background: var(--bg);
+    background: var(--sunken);
+    transition: border-color var(--t-fast) var(--ease-out);
+  }
+  .cmd:hover {
+    border-color: var(--border-strong);
+  }
+  .cmd.copied {
+    border-color: var(--ok-border);
+  }
+  .prompt {
+    flex: none;
+    font-family: var(--mono);
+    font-variation-settings: var(--font-mono-settings);
+    font-size: var(--fs-xs);
+    color: var(--muted);
+    user-select: none;
   }
   code {
     flex: 1;
@@ -46,13 +63,21 @@
     overflow-wrap: anywhere;
     font-family: var(--mono);
     font-variation-settings: var(--font-mono-settings);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
+    line-height: 1.45;
     color: var(--text);
+    user-select: all;
   }
-  .btn {
+  .copy-btn {
     flex: none;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
+    padding: 3px 8px;
+  }
+  .copy-btn.is-copied {
+    background: var(--ok-soft);
+    border-color: var(--ok-border);
+    color: var(--ok);
   }
 </style>
