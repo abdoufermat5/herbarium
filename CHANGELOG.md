@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-09
+
 ### Fixed
 - Fixed a Svelte 5 duplicate-key crash (`each_key_duplicate`) when opening the Share menu in the reader, and hardened `DropdownMenu` and `ContextMenu` item keying against duplicate labels across sections.
 - Fixed Mobile Review QR code rendering on WebKitGTK by displaying the generated QR SVG as a sized `data:image/svg+xml` image inside a fixed quiet-zone frame, and added `mobile_review_start`/`mobile_review_stop` mocks to web preview.
@@ -271,7 +273,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - In-app updates require a signing key pair on the repository (`HERBARIUM_UPDATER_PUBLIC_KEY` variable and `TAURI_SIGNING_PRIVATE_KEY` secret); without them the check reports the missing key and installs must come from the releases page.
 - No sync, mobile app, Markdown notes, page linking, or plugin loader yet — the extension API is in place, but the WASM runtime that would load third-party extensions is future work.
 
-[Unreleased]: https://github.com/abdoufermat5/herbarium/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/abdoufermat5/herbarium/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/abdoufermat5/herbarium/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/abdoufermat5/herbarium/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/abdoufermat5/herbarium/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/abdoufermat5/herbarium/compare/v0.7.0...v0.7.1
